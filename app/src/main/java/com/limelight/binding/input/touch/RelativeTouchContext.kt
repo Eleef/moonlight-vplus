@@ -340,7 +340,7 @@ class RelativeTouchContext(
                 // to detect mouse button presses.
                 val buttonUpRunnable = buttonUpRunnables[buttonIndex - 1]
                 handler.removeCallbacks(buttonUpRunnable)
-                handler.postDelayed(buttonUpRunnable, 100)
+                handler.postDelayed(buttonUpRunnable, SYNTHETIC_CLICK_HOLD_MS)
             }
         } else {
             // 无效点击，重置
@@ -691,14 +691,14 @@ class RelativeTouchContext(
     }
 
     companion object {
-        private const val TAP_MOVEMENT_THRESHOLD = 40
-        private const val TAP_DISTANCE_THRESHOLD = 50
+        private const val TAP_MOVEMENT_THRESHOLD = 14
+        private const val TAP_DISTANCE_THRESHOLD = 18
         private const val TAP_TIME_THRESHOLD = 250
         private const val DRAG_TIME_THRESHOLD = 650
         private const val DRAG_START_THRESHOLD = 10
         //  定义双击后按住多久确认为拖拽
         private const val DOUBLE_TAP_HOLD_TO_DRAG_THRESHOLD = 200
-        private const val SYNTHETIC_CLICK_HOLD_MS = 100L
+        private const val SYNTHETIC_CLICK_HOLD_MS = 35L
         /** 定义双击时，两次点击位置的最大允许偏差 */
         private const val DOUBLE_TAP_MOVEMENT_THRESHOLD = 40
 

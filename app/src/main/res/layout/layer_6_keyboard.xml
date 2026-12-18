@@ -1,6 +1,7 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/layer_6_keyboard"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -49,6 +50,12 @@
                 style="@style/KeyboardRailTab"
                 android:drawableStart="@drawable/ic_keyboard_tab_nav"
                 android:text="@string/keyboard_tab_nav" />
+
+            <TextView
+                android:id="@+id/btn_keyboard_os_mode"
+                style="@style/KeyboardRailTab"
+                android:text="Win"
+                tools:ignore="HardcodedText" />
 
             <Space
                 android:layout_width="0dp"

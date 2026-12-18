@@ -22,6 +22,7 @@ class AbsoluteTouchContext(
     private var cancelled = false
     private var confirmedLongPress = false
     private var confirmedTap = false
+    private var twoFingerScrollMoved = false
 
     private val handler: Handler = Handler(Looper.getMainLooper())
 
@@ -46,6 +47,10 @@ class AbsoluteTouchContext(
         conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_LEFT)
     }
 
+    private val rightButtonUpRunnable = Runnable {
+        conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_RIGHT)
+    }
+
     fun setTargetView(view: View) {
         this.targetView = view
     }
@@ -65,8 +70,18 @@ class AbsoluteTouchContext(
         cancelled = false
         confirmedTap = false
         confirmedLongPress = false
+        twoFingerScrollMoved = false
 
         if (actionIndex == 0) {
+            if (lastTouchDownTime - lastTouchUpTime > DOUBLE_TAP_TIME_THRESHOLD ||
+                distanceExceeds(
+                    lastTouchDownX - lastTouchUpX,
+                    lastTouchDownY - lastTouchUpY,
+                    DOUBLE_TAP_DISTANCE_THRESHOLD.toDouble()
+                )
+            ) {
+                updatePosition(eventX, eventY)
+            }
             startTapDownTimer()
             startLongPressTimer()
         }
@@ -105,7 +120,13 @@ class AbsoluteTouchContext(
                 tapConfirmed()
 
                 handler.removeCallbacks(leftButtonUpRunnable)
-                handler.postDelayed(leftButtonUpRunnable, 100)
+                handler.postDelayed(leftButtonUpRunnable, CLICK_HOLD_MS)
+            }
+        } else if (actionIndex == 1) {
+            if (!twoFingerScrollMoved && eventTime - lastTouchDownTime <= TWO_FINGER_TAP_TIME_THRESHOLD) {
+                conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_RIGHT)
+                handler.removeCallbacks(rightButtonUpRunnable)
+                handler.postDelayed(rightButtonUpRunnable, CLICK_HOLD_MS)
             }
         }
 
@@ -175,7 +196,16 @@ class AbsoluteTouchContext(
                 updatePosition(eventX, eventY)
             }
         } else if (actionIndex == 1) {
-            conn.sendMouseHighResScroll(((eventY - lastTouchLocationY) * SCROLL_SPEED_FACTOR).toShort())
+            if (distanceExceeds(
+                    eventX - lastTouchDownX, eventY - lastTouchDownY,
+                    TWO_FINGER_TAP_DISTANCE_THRESHOLD.toDouble()
+                )
+            ) {
+                twoFingerScrollMoved = true
+            }
+            if (twoFingerScrollMoved) {
+                conn.sendMouseHighResScroll(((eventY - lastTouchLocationY) * SCROLL_SPEED_FACTOR).toShort())
+            }
         }
 
         lastTouchLocationX = eventX
@@ -214,7 +244,10 @@ class AbsoluteTouchContext(
         private const val DOUBLE_TAP_TIME_THRESHOLD = 250
         private const val DOUBLE_TAP_DISTANCE_THRESHOLD = 60
 
-        private const val TOUCH_DOWN_DEAD_ZONE_TIME_THRESHOLD = 100
-        private const val TOUCH_DOWN_DEAD_ZONE_DISTANCE_THRESHOLD = 20
+        private const val TOUCH_DOWN_DEAD_ZONE_TIME_THRESHOLD = 25
+        private const val TOUCH_DOWN_DEAD_ZONE_DISTANCE_THRESHOLD = 8
+        private const val CLICK_HOLD_MS = 35L
+        private const val TWO_FINGER_TAP_TIME_THRESHOLD = 220
+        private const val TWO_FINGER_TAP_DISTANCE_THRESHOLD = 20
     }
 }

@@ -58,24 +58,28 @@ internal object KeyboardPageLayouts {
     private const val UP = KeyEvent.KEYCODE_DPAD_UP
     private const val DOWN = KeyEvent.KEYCODE_DPAD_DOWN
 
-    fun spec(page: KeyboardPage, tier: KeyboardTier): KeyboardPageSpec = when (page) {
-        KeyboardPage.MAIN -> mainSpec(tier)
-        KeyboardPage.NUM -> if (tier == KeyboardTier.POCKET) compactNum() else fullNum()
-        KeyboardPage.NAV -> if (tier == KeyboardTier.POCKET) compactNav() else fullNav()
+    fun spec(
+        page: KeyboardPage,
+        tier: KeyboardTier,
+        osMode: KeyboardOsMode = KeyboardOsMode.WINDOWS
+    ): KeyboardPageSpec = when (page) {
+        KeyboardPage.MAIN -> mainSpec(tier, osMode)
+        KeyboardPage.NUM -> if (tier == KeyboardTier.POCKET) compactNum() else fullNum(osMode)
+        KeyboardPage.NAV -> if (tier == KeyboardTier.POCKET) compactNav(osMode) else fullNav(osMode)
         KeyboardPage.NUMPAD -> compactNumpad()
     }
 
-    private fun mainSpec(tier: KeyboardTier): KeyboardPageSpec {
+    private fun mainSpec(tier: KeyboardTier, osMode: KeyboardOsMode): KeyboardPageSpec {
         if (tier == KeyboardTier.POCKET) {
-            return KeyboardPageSpec(4, listOf(KeyboardBlockSpec.Rows(10, KeyboardRows.rows(tier))))
+            return KeyboardPageSpec(4, listOf(KeyboardBlockSpec.Rows(10, KeyboardRows.rows(tier, osMode))))
         }
         if (tier == KeyboardTier.STANDARD) {
-            return KeyboardPageSpec(5, listOf(KeyboardBlockSpec.Rows(15, KeyboardRows.rows(tier))))
+            return KeyboardPageSpec(5, listOf(KeyboardBlockSpec.Rows(15, KeyboardRows.rows(tier, osMode))))
         }
         return KeyboardPageSpec(
             5,
             listOf(
-                KeyboardBlockSpec.Rows(15, KeyboardRows.rows(tier)),
+                KeyboardBlockSpec.Rows(15, KeyboardRows.rows(tier, osMode)),
                 KeyboardBlockSpec.Grid(3, 3, 5, KeyboardRows.navCells().mapIndexed { index, key ->
                     KeyboardGridCell(key, index % 3 + 1, index / 3 + 1)
                 })
@@ -112,20 +116,23 @@ internal object KeyboardPageLayouts {
         )))
     )
 
-    private fun fullNum(): KeyboardPageSpec = KeyboardPageSpec(
+    private fun fullNum(osMode: KeyboardOsMode): KeyboardPageSpec = KeyboardPageSpec(
         5,
         listOf(
             KeyboardBlockSpec.Rows(7, symbolRows()),
             KeyboardBlockSpec.Grid(4, 4, 5, numpadCells()),
-            KeyboardBlockSpec.Grid(4, 4, 5, editCells())
+            KeyboardBlockSpec.Grid(4, 4, 5, editCells(osMode))
         )
     )
 
-    private fun compactNav(): KeyboardPageSpec =
-        KeyboardPageSpec(4, listOf(KeyboardBlockSpec.Rows(10, compactNavRows())))
+    private fun compactNav(osMode: KeyboardOsMode): KeyboardPageSpec =
+        KeyboardPageSpec(4, listOf(KeyboardBlockSpec.Rows(10, compactNavRows(osMode))))
 
-    private fun fullNav(): KeyboardPageSpec =
-        KeyboardPageSpec(5, listOf(KeyboardBlockSpec.Rows(15, fullNavRows())))
+    private fun fullNav(osMode: KeyboardOsMode): KeyboardPageSpec =
+        KeyboardPageSpec(5, listOf(KeyboardBlockSpec.Rows(15, fullNavRows(osMode))))
+
+    private fun combo(label: String, vararg codes: Int, weight: Float = 1f): KeySpec =
+        KeySpec(code = codes.last(), label = label, weight = weight, kind = KeyKind.SPECIAL, combo = codes.toList())
 
     private fun normal(code: Int, label: String, secondary: String? = null, weight: Float = 1f): KeySpec =
         KeySpec(code = code, label = label, secondary = secondary, weight = weight)
@@ -175,7 +182,7 @@ internal object KeyboardPageLayouts {
         cell(normal(KeyEvent.KEYCODE_NUMPAD_DOT, "."), 3, 5)
     )
 
-    private fun editCells(): List<KeyboardGridCell> = listOf(
+    private fun editCells(osMode: KeyboardOsMode): List<KeyboardGridCell> = listOf(
         cell(special(ESC, "Esc"), 1, 1),
         cell(special(TAB, "⇥ Tab"), 2, 1),
         cell(special(BACKSPACE, "⌫"), 3, 1),
@@ -187,15 +194,21 @@ internal object KeyboardPageLayouts {
         cell(null, 1, 3),
         cell(special(UP, "↑"), 2, 3),
         cell(null, 3, 3),
-        cell(special(INS, "Ins"), 4, 3),
+        cell(
+            if (osMode == KeyboardOsMode.MACOS) combo("⌘Space", WIN, SPACE) else special(INS, "Ins"),
+            4, 3
+        ),
         cell(special(LEFT, "←"), 1, 4),
         cell(special(DOWN, "↓"), 2, 4),
         cell(special(RIGHT, "→"), 3, 4),
-        cell(special(MENU, "Menu"), 4, 4),
+        cell(
+            if (osMode == KeyboardOsMode.MACOS) combo("⌘Tab", WIN, TAB) else special(MENU, "Menu"),
+            4, 4
+        ),
         cell(page("ABC", KeyboardPage.MAIN), 1, 5),
-        cell(mod(CTRL, "Ctrl"), 2, 5),
-        cell(mod(ALT, "Alt"), 3, 5),
-        cell(mod(WIN, "Win"), 4, 5)
+        cell(mod(CTRL, if (osMode == KeyboardOsMode.MACOS) "⌃" else "Ctrl"), 2, 5),
+        cell(mod(ALT, if (osMode == KeyboardOsMode.MACOS) "⌥" else "Alt"), 3, 5),
+        cell(mod(WIN, if (osMode == KeyboardOsMode.MACOS) "⌘" else "Win"), 4, 5)
     )
 
     private fun symbolRows(): List<KeyboardRowSpec> = listOf(
@@ -262,68 +275,131 @@ internal object KeyboardPageLayouts {
         )
     )
 
-    private fun compactNavRows(): List<KeyboardRowSpec> = listOf(
-        row(
-            special(ESC, "Esc"), special(TAB, "⇥"),
-            mod(WIN, "Win"), mod(CTRL, "Ctrl"), mod(ALT, "Alt"),
-            special(DEL, "Del"), special(HOME, "Home"), special(END, "End"),
-            special(PGUP, "PgUp"), special(PGDN, "PgDn")
-        ),
-        row(
-            special(KeyEvent.KEYCODE_F1, "F1"), special(KeyEvent.KEYCODE_F2, "F2"),
-            special(KeyEvent.KEYCODE_F3, "F3"), special(KeyEvent.KEYCODE_F4, "F4"),
-            special(KeyEvent.KEYCODE_F5, "F5"), special(KeyEvent.KEYCODE_F6, "F6"),
-            special(KeyEvent.KEYCODE_F7, "F7"), special(KeyEvent.KEYCODE_F8, "F8"),
-            special(PRTSC, "PrtSc"), special(SCRLK, "ScrLk")
-        ),
-        row(
-            special(KeyEvent.KEYCODE_F9, "F9"), special(KeyEvent.KEYCODE_F10, "F10"),
-            special(KeyEvent.KEYCODE_F11, "F11"), special(KeyEvent.KEYCODE_F12, "F12"),
-            special(INS, "Ins"), special(MENU, "Menu"), special(PAUSE, "Pause"),
-            special(LEFT, "←"), special(UP, "↑"), special(RIGHT, "→")
-        ),
-        row(
-            page("ABC", KeyboardPage.MAIN, 1.4f), space(4f),
-            special(LEFT, "←", 1.1f), special(DOWN, "↓", 1.1f), special(RIGHT, "→", 1.1f),
-            special(ENTER, "↵", 1.3f, KeyKind.ACCENT)
+    private fun compactNavRows(osMode: KeyboardOsMode): List<KeyboardRowSpec> {
+        if (osMode == KeyboardOsMode.MACOS) {
+            return listOf(
+                row(
+                    special(ESC, "Esc"), special(TAB, "⇥"),
+                    mod(CTRL, "⌃"), mod(ALT, "⌥"), mod(WIN, "⌘"),
+                    combo("⌘␣", WIN, SPACE), combo("⌘⇥", WIN, TAB),
+                    combo("⌘C", WIN, KeyEvent.KEYCODE_C), combo("⌘V", WIN, KeyEvent.KEYCODE_V),
+                    combo("⌘Z", WIN, KeyEvent.KEYCODE_Z)
+                ),
+                row(
+                    special(KeyEvent.KEYCODE_F1, "F1"), special(KeyEvent.KEYCODE_F2, "F2"),
+                    special(KeyEvent.KEYCODE_F3, "F3"), special(KeyEvent.KEYCODE_F4, "F4"),
+                    special(KeyEvent.KEYCODE_F5, "F5"), special(KeyEvent.KEYCODE_F6, "F6"),
+                    special(KeyEvent.KEYCODE_F7, "F7"), special(KeyEvent.KEYCODE_F8, "F8"),
+                    combo("⌘W", WIN, KeyEvent.KEYCODE_W), combo("⌘Q", WIN, KeyEvent.KEYCODE_Q)
+                ),
+                row(
+                    special(KeyEvent.KEYCODE_F9, "F9"), special(KeyEvent.KEYCODE_F10, "F10"),
+                    special(KeyEvent.KEYCODE_F11, "F11"), special(KeyEvent.KEYCODE_F12, "F12"),
+                    combo("⌘X", WIN, KeyEvent.KEYCODE_X), combo("⌃←", CTRL, LEFT),
+                    combo("⌃→", CTRL, RIGHT),
+                    special(LEFT, "←"), special(UP, "↑"), special(RIGHT, "→")
+                ),
+                row(
+                    page("ABC", KeyboardPage.MAIN, 1.4f), space(4f),
+                    special(LEFT, "←", 1.1f), special(DOWN, "↓", 1.1f), special(RIGHT, "→", 1.1f),
+                    special(ENTER, "↵", 1.3f, KeyKind.ACCENT)
+                )
+            )
+        }
+        return listOf(
+            row(
+                special(ESC, "Esc"), special(TAB, "⇥"),
+                mod(WIN, "Win"), mod(CTRL, "Ctrl"), mod(ALT, "Alt"),
+                special(DEL, "Del"), special(HOME, "Home"), special(END, "End"),
+                special(PGUP, "PgUp"), special(PGDN, "PgDn")
+            ),
+            row(
+                special(KeyEvent.KEYCODE_F1, "F1"), special(KeyEvent.KEYCODE_F2, "F2"),
+                special(KeyEvent.KEYCODE_F3, "F3"), special(KeyEvent.KEYCODE_F4, "F4"),
+                special(KeyEvent.KEYCODE_F5, "F5"), special(KeyEvent.KEYCODE_F6, "F6"),
+                special(KeyEvent.KEYCODE_F7, "F7"), special(KeyEvent.KEYCODE_F8, "F8"),
+                special(PRTSC, "PrtSc"), special(SCRLK, "ScrLk")
+            ),
+            row(
+                special(KeyEvent.KEYCODE_F9, "F9"), special(KeyEvent.KEYCODE_F10, "F10"),
+                special(KeyEvent.KEYCODE_F11, "F11"), special(KeyEvent.KEYCODE_F12, "F12"),
+                special(INS, "Ins"), special(MENU, "Menu"), special(PAUSE, "Pause"),
+                special(LEFT, "←"), special(UP, "↑"), special(RIGHT, "→")
+            ),
+            row(
+                page("ABC", KeyboardPage.MAIN, 1.4f), space(4f),
+                special(LEFT, "←", 1.1f), special(DOWN, "↓", 1.1f), special(RIGHT, "→", 1.1f),
+                special(ENTER, "↵", 1.3f, KeyKind.ACCENT)
+            )
         )
-    )
+    }
 
-    private fun fullNavRows(): List<KeyboardRowSpec> {
+    private fun fullNavRows(osMode: KeyboardOsMode): List<KeyboardRowSpec> {
         val functionRow = ArrayList<KeySpec>()
         functionRow.add(special(ESC, "Esc"))
         for (index in 0 until 12) {
             functionRow.add(special(KeyEvent.KEYCODE_F1 + index, "F" + (index + 1)))
         }
         functionRow.add(special(DEL, "Del", 2f))
+        if (osMode == KeyboardOsMode.MACOS) {
+            return listOf(
+                row(*functionRow.toTypedArray()),
+                row(
+                    combo("⌘Space", WIN, SPACE, weight = 1.8f), combo("⌘Tab", WIN, TAB, weight = 1.5f),
+                    combo("⌘C", WIN, KeyEvent.KEYCODE_C, weight = 1.3f), combo("⌘V", WIN, KeyEvent.KEYCODE_V, weight = 1.3f),
+                    combo("⌘X", WIN, KeyEvent.KEYCODE_X, weight = 1.3f), combo("⌘Z", WIN, KeyEvent.KEYCODE_Z, weight = 1.3f),
+                    combo("⌘W", WIN, KeyEvent.KEYCODE_W, weight = 1.3f), combo("⌘Q", WIN, KeyEvent.KEYCODE_Q, weight = 1.3f),
+                    combo("⌃←", CTRL, LEFT, weight = 1.95f), combo("⌃→", CTRL, RIGHT, weight = 1.95f)
+                ),
+                row(
+                    special(LEFT, "←", 3f), special(UP, "↑", 3f),
+                    special(DOWN, "↓", 3f), special(RIGHT, "→", 3f),
+                    special(HOME, "Home", 1.5f), special(END, "End", 1.5f)
+                ),
+                row(
+                    special(TAB, "⇥ Tab", 1.5f), mod(CTRL, "⌃ Ctrl", 1.5f), mod(ALT, "⌥ Opt", 1.5f),
+                    mod(WIN, "⌘ Cmd", 1.5f), space(4.5f), mod(WIN, "⌘ Cmd", 1.5f),
+                    mod(ALT, "⌥ Opt", 1.5f), special(ENTER, "↵ Enter", 1.5f, KeyKind.ACCENT)
+                ),
+                row(
+                    page("ABC", KeyboardPage.MAIN, 1.5f),
+                    normal(KeyEvent.KEYCODE_1, "1", weight = 1.2f), normal(KeyEvent.KEYCODE_2, "2", weight = 1.2f),
+                    normal(KeyEvent.KEYCODE_3, "3", weight = 1.2f), normal(KeyEvent.KEYCODE_4, "4", weight = 1.2f),
+                    normal(KeyEvent.KEYCODE_5, "5", weight = 1.2f), normal(KeyEvent.KEYCODE_6, "6", weight = 1.2f),
+                    normal(KeyEvent.KEYCODE_7, "7", weight = 1.2f), normal(KeyEvent.KEYCODE_8, "8", weight = 1.2f),
+                    normal(KeyEvent.KEYCODE_9, "9", weight = 1.2f), normal(KeyEvent.KEYCODE_0, "0", weight = 1.2f),
+                    space(1.5f)
+                )
+            )
+        }
         return listOf(
             row(*functionRow.toTypedArray()),
-        row(
-            special(PRTSC, "PrtSc", 1.5f), special(SCRLK, "ScrLk", 1.5f),
-            special(PAUSE, "Pause", 1.5f), special(INS, "Ins", 1.5f),
-            special(HOME, "Home", 1.5f), special(END, "End", 1.5f),
-            special(PGUP, "PgUp", 1.5f), special(PGDN, "PgDn", 1.5f),
-            special(MENU, "Menu", 1.5f), mod(WIN, "Win", 1.5f)
-        ),
-        row(
-            special(LEFT, "←", 3f), special(UP, "↑", 3f),
-            special(DOWN, "↓", 3f), special(RIGHT, "→", 3f),
-            special(INS, "Ins", 1.5f), special(DEL, "Del", 1.5f)
-        ),
-        row(
-            special(TAB, "⇥ Tab", 1.5f), mod(CTRL, "Ctrl", 1.5f), mod(ALT, "Alt", 1.5f),
-            space(6f), mod(ALT, "Alt", 1.5f), mod(CTRL, "Ctrl", 1.5f),
-            special(ENTER, "↵ Enter", 1.5f, KeyKind.ACCENT)
-        ),
-        row(
-            page("ABC", KeyboardPage.MAIN, 1.5f),
-            normal(KeyEvent.KEYCODE_1, "1", weight = 1.2f), normal(KeyEvent.KEYCODE_2, "2", weight = 1.2f),
-            normal(KeyEvent.KEYCODE_3, "3", weight = 1.2f), normal(KeyEvent.KEYCODE_4, "4", weight = 1.2f),
-            normal(KeyEvent.KEYCODE_5, "5", weight = 1.2f), normal(KeyEvent.KEYCODE_6, "6", weight = 1.2f),
-            normal(KeyEvent.KEYCODE_7, "7", weight = 1.2f), normal(KeyEvent.KEYCODE_8, "8", weight = 1.2f),
-            normal(KeyEvent.KEYCODE_9, "9", weight = 1.2f), normal(KeyEvent.KEYCODE_0, "0", weight = 1.2f),
-            space(1.5f)
-        )
+            row(
+                special(PRTSC, "PrtSc", 1.5f), special(SCRLK, "ScrLk", 1.5f),
+                special(PAUSE, "Pause", 1.5f), special(INS, "Ins", 1.5f),
+                special(HOME, "Home", 1.5f), special(END, "End", 1.5f),
+                special(PGUP, "PgUp", 1.5f), special(PGDN, "PgDn", 1.5f),
+                special(MENU, "Menu", 1.5f), mod(WIN, "Win", 1.5f)
+            ),
+            row(
+                special(LEFT, "←", 3f), special(UP, "↑", 3f),
+                special(DOWN, "↓", 3f), special(RIGHT, "→", 3f),
+                special(INS, "Ins", 1.5f), special(DEL, "Del", 1.5f)
+            ),
+            row(
+                special(TAB, "⇥ Tab", 1.5f), mod(CTRL, "Ctrl", 1.5f), mod(ALT, "Alt", 1.5f),
+                space(6f), mod(ALT, "Alt", 1.5f), mod(CTRL, "Ctrl", 1.5f),
+                special(ENTER, "↵ Enter", 1.5f, KeyKind.ACCENT)
+            ),
+            row(
+                page("ABC", KeyboardPage.MAIN, 1.5f),
+                normal(KeyEvent.KEYCODE_1, "1", weight = 1.2f), normal(KeyEvent.KEYCODE_2, "2", weight = 1.2f),
+                normal(KeyEvent.KEYCODE_3, "3", weight = 1.2f), normal(KeyEvent.KEYCODE_4, "4", weight = 1.2f),
+                normal(KeyEvent.KEYCODE_5, "5", weight = 1.2f), normal(KeyEvent.KEYCODE_6, "6", weight = 1.2f),
+                normal(KeyEvent.KEYCODE_7, "7", weight = 1.2f), normal(KeyEvent.KEYCODE_8, "8", weight = 1.2f),
+                normal(KeyEvent.KEYCODE_9, "9", weight = 1.2f), normal(KeyEvent.KEYCODE_0, "0", weight = 1.2f),
+                space(1.5f)
+            )
         )
     }
 }

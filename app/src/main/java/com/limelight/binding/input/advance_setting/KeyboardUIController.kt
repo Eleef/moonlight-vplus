@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.widget.TextViewCompat
 import com.limelight.R
@@ -46,6 +47,7 @@ class KeyboardUIController(
     private val btnMain: TextView
     private val btnNum: TextView
     private val btnNav: TextView
+    private val btnOsMode: TextView
     private val btnOpacity: View
     private val btnMini: View
     private val btnResize: View
@@ -61,6 +63,8 @@ class KeyboardUIController(
     private var sentRightShift = false
 
     private var currentPage = KeyboardPage.MAIN
+    private var osMode = KeyboardOsMode.WINDOWS
+    private var macCmdAsRightAlt = false
     private var opacityPercent = 100
     private var isMini = false
     private var opacityPopup: PopupWindow? = null
@@ -108,6 +112,7 @@ class KeyboardUIController(
         btnMain = keyboardLayout.findViewById(R.id.btn_key_page_main)
         btnNum = keyboardLayout.findViewById(R.id.btn_key_page_num)
         btnNav = keyboardLayout.findViewById(R.id.btn_key_page_nav)
+        btnOsMode = keyboardLayout.findViewById(R.id.btn_keyboard_os_mode)
         btnOpacity = keyboardLayout.findViewById(R.id.btn_keyboard_opacity)
         btnMini = keyboardLayout.findViewById(R.id.btn_keyboard_mini)
         btnResize = keyboardLayout.findViewById(R.id.btn_keyboard_resize)
@@ -120,6 +125,7 @@ class KeyboardUIController(
         setupRail()
         loadSettings()
         applyMiniButton()
+        applyOsModeButton()
 
         keyboardLayout.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             val width = right - left
@@ -157,6 +163,9 @@ class KeyboardUIController(
 
         val pageName = prefs.getString(KEY_PAGE, KeyboardPage.MAIN.name) ?: KeyboardPage.MAIN.name
         currentPage = runCatching { KeyboardPage.valueOf(pageName) }.getOrDefault(KeyboardPage.MAIN)
+        val osModeName = prefs.getString(KEY_OS_MODE, KeyboardOsMode.WINDOWS.name) ?: KeyboardOsMode.WINDOWS.name
+        osMode = runCatching { KeyboardOsMode.valueOf(osModeName) }.getOrDefault(KeyboardOsMode.WINDOWS)
+        macCmdAsRightAlt = prefs.getBoolean(KEY_MAC_CMD_AS_RALT, false)
 
         fullTransX = prefs.getFloat(KEY_X, 0f)
         fullTransY = prefs.getFloat(KEY_Y, 0f)
@@ -168,11 +177,63 @@ class KeyboardUIController(
         btnMain.setOnClickListener { setPage(KeyboardPage.MAIN) }
         btnNum.setOnClickListener { setPage(KeyboardPage.NUM) }
         btnNav.setOnClickListener { setPage(KeyboardPage.NAV) }
+        btnOsMode.setOnClickListener { toggleOsMode() }
+        btnOsMode.setOnLongClickListener {
+            toggleMacCmdMapping()
+            true
+        }
         btnOpacity.setOnClickListener { toggleOpacityPopover() }
         btnMini.setOnClickListener { toggleMini() }
         btnResize.setOnClickListener { toggleResizePopover() }
         btnHide.setOnClickListener { hide() }
         grip.setOnTouchListener { _, event -> handleGripTouch(event) }
+    }
+
+    private fun applyOsModeButton() {
+        val isMac = osMode == KeyboardOsMode.MACOS
+        btnOsMode.text = when {
+            isMac && macCmdAsRightAlt -> "Mac*"
+            isMac -> "Mac"
+            else -> "Win"
+        }
+        btnOsMode.isSelected = isMac
+        val colorRes = if (isMac) R.color.crown_keyboard_single_border else R.color.crown_text_secondary
+        btnOsMode.setTextColor(ContextCompat.getColor(hostContext, colorRes))
+        btnOsMode.contentDescription = if (isMac) "macOS layout" else "Windows layout"
+    }
+
+    private fun toggleOsMode() {
+        opacityPopup?.dismiss()
+        resizePopup?.dismiss()
+        resetInputState()
+        osMode = if (osMode == KeyboardOsMode.MACOS) KeyboardOsMode.WINDOWS else KeyboardOsMode.MACOS
+        prefs.edit().putString(KEY_OS_MODE, osMode.name).apply()
+        lastWidthPx = 0
+        lastHeightPx = 0
+        applyOsModeButton()
+        keyboardLayout.post { updateLayout() }
+    }
+
+    private fun toggleMacCmdMapping() {
+        resetInputState()
+        macCmdAsRightAlt = !macCmdAsRightAlt
+        prefs.edit().putBoolean(KEY_MAC_CMD_AS_RALT, macCmdAsRightAlt).apply()
+        applyOsModeButton()
+        val msg = if (macCmdAsRightAlt) {
+            "macOS ⌘ → Right Alt (Sunshine 兼容映射)"
+        } else {
+            "macOS ⌘ → Meta/Win (默认映射)"
+        }
+        Toast.makeText(hostContext, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun resolveOutboundKeyCode(keyCode: Int): Short {
+        if (osMode == KeyboardOsMode.MACOS && macCmdAsRightAlt &&
+            (keyCode == KEY_LWIN || keyCode == KEY_RWIN)
+        ) {
+            return KEY_RALT.toShort()
+        }
+        return keyCode.toShort()
     }
 
     private fun updateLayout() {
@@ -229,11 +290,13 @@ class KeyboardUIController(
         btnMain.setTextSize(TypedValue.COMPLEX_UNIT_SP, m.tabTextSp)
         btnNum.setTextSize(TypedValue.COMPLEX_UNIT_SP, m.tabTextSp)
         btnNav.setTextSize(TypedValue.COMPLEX_UNIT_SP, m.tabTextSp)
+        btnOsMode.setTextSize(TypedValue.COMPLEX_UNIT_SP, m.tabTextSp)
         applyTabLabels(m)
+        applyOsModeButton()
 
-        layoutMain.bind(KeyboardPageLayouts.spec(KeyboardPage.MAIN, m.tier), m) { page -> setPage(page) }
+        layoutMain.bind(KeyboardPageLayouts.spec(KeyboardPage.MAIN, m.tier, osMode), m) { page -> setPage(page) }
         bindNumPage(m)
-        layoutNav.bind(KeyboardPageLayouts.spec(KeyboardPage.NAV, m.tier), m) { page -> setPage(page) }
+        layoutNav.bind(KeyboardPageLayouts.spec(KeyboardPage.NAV, m.tier, osMode), m) { page -> setPage(page) }
         attachKeys(layoutMain.keys())
         attachKeys(layoutNav.keys())
         mainBuilt = true
@@ -248,7 +311,7 @@ class KeyboardUIController(
 
     private fun bindNumPage(m: KeyboardMetrics) {
         val page = if (currentPage == KeyboardPage.NUMPAD) KeyboardPage.NUMPAD else KeyboardPage.NUM
-        layoutNum.bind(KeyboardPageLayouts.spec(page, m.tier), m) { setPage(it) }
+        layoutNum.bind(KeyboardPageLayouts.spec(page, m.tier, osMode), m) { setPage(it) }
         attachKeys(layoutNum.keys())
     }
 
@@ -599,7 +662,9 @@ class KeyboardUIController(
     }
 
     override fun onKeyPress(view: View, keyCode: Int) {
-        if (modifierStates.containsKey(keyCode)) {
+        val spec = (view as? KeyboardKeyView)?.keySpec
+        val isCombo = spec?.isComboKey == true
+        if (!isCombo && modifierStates.containsKey(keyCode)) {
             triggerHaptic("toggle")
             val currentState = modifierStates[keyCode] ?: MOD_NEUTRAL
             if (currentState == MOD_NEUTRAL) {
@@ -613,13 +678,21 @@ class KeyboardUIController(
         } else {
             triggerHaptic("normal")
             if (pressedSpecs.containsKey(view)) return
-            val spec = (view as? KeyboardKeyView)?.keySpec ?: KeySpec(code = keyCode, label = "")
-            val alreadyPressed = pressedSpecs.values.any { it.code == spec.code }
-            pressedSpecs[view] = spec
-            if (spec.shift) {
-                syncShiftKeys()
+            val resolvedSpec = spec ?: KeySpec(code = keyCode, label = "")
+            val comboCodes = resolvedSpec.combo
+            if (!comboCodes.isNullOrEmpty()) {
+                pressedSpecs[view] = resolvedSpec
+                comboCodes.forEach { code ->
+                    listener.sendKeyEvent(true, resolveOutboundKeyCode(code))
+                }
+            } else {
+                val alreadyPressed = pressedSpecs.values.any { !it.isComboKey && it.code == resolvedSpec.code }
+                pressedSpecs[view] = resolvedSpec
+                if (resolvedSpec.shift) {
+                    syncShiftKeys()
+                }
+                if (!alreadyPressed) listener.sendKeyEvent(true, resolveOutboundKeyCode(resolvedSpec.code))
             }
-            if (!alreadyPressed) listener.sendKeyEvent(true, spec.code.toShort())
             if (view.isShown) {
                 showPopup(view)
             }
@@ -651,7 +724,8 @@ class KeyboardUIController(
     }
 
     override fun onKeyRelease(view: View, keyCode: Int) {
-        if (!modifierStates.containsKey(keyCode)) {
+        val isCombo = (view as? KeyboardKeyView)?.keySpec?.isComboKey == true
+        if (isCombo || !modifierStates.containsKey(keyCode)) {
             if (!releasePressedKey(view)) return
             resetSingleModifiers()
             keyPopup?.visibility = View.GONE
@@ -662,8 +736,13 @@ class KeyboardUIController(
 
     private fun releasePressedKey(view: View): Boolean {
         val spec = pressedSpecs.remove(view) ?: return false
-        if (pressedSpecs.values.none { it.code == spec.code }) {
-            listener.sendKeyEvent(false, spec.code.toShort())
+        val comboCodes = spec.combo
+        if (!comboCodes.isNullOrEmpty()) {
+            comboCodes.asReversed().forEach { code ->
+                listener.sendKeyEvent(false, resolveOutboundKeyCode(code))
+            }
+        } else if (pressedSpecs.values.none { !it.isComboKey && it.code == spec.code }) {
+            listener.sendKeyEvent(false, resolveOutboundKeyCode(spec.code))
         }
         if (spec.shift) {
             syncShiftKeys()
@@ -691,12 +770,13 @@ class KeyboardUIController(
         if (keyCode == KEY_LSHIFT || keyCode == KEY_RSHIFT) {
             syncShiftKeys()
         } else {
-            listener.sendKeyEvent(down, keyCode.toShort())
+            listener.sendKeyEvent(down, resolveOutboundKeyCode(keyCode))
         }
     }
 
     override fun onModifierHoldRelease(view: View, keyCode: Int) {
-        if (modifierStates.containsKey(keyCode)) {
+        val isCombo = (view as? KeyboardKeyView)?.keySpec?.isComboKey == true
+        if (!isCombo && modifierStates.containsKey(keyCode)) {
             physicallyHeldModifiers.remove(keyCode)
             val currentState = modifierStates[keyCode] ?: MOD_NEUTRAL
             if (currentState == MOD_SINGLE) {
@@ -712,7 +792,8 @@ class KeyboardUIController(
     }
 
     override fun onDoubleTap(view: View, keyCode: Int) {
-        if (modifierStates.containsKey(keyCode)) {
+        val isCombo = (view as? KeyboardKeyView)?.keySpec?.isComboKey == true
+        if (!isCombo && modifierStates.containsKey(keyCode)) {
             triggerHaptic("heavy")
             modifierStates[keyCode] = MOD_NEUTRAL
             physicallyHeldModifiers.remove(keyCode)
@@ -762,12 +843,21 @@ class KeyboardUIController(
 
     private fun refreshModifierChips() {
         modifierChips.removeAllViews()
-        val groups = listOf(
-            "Shift" to intArrayOf(KEY_LSHIFT, KEY_RSHIFT),
-            "Ctrl" to intArrayOf(KEY_LCTRL, KEY_RCTRL),
-            "Alt" to intArrayOf(KEY_LALT, KEY_RALT),
-            "Win" to intArrayOf(KEY_LWIN, KEY_RWIN)
-        )
+        val groups = if (osMode == KeyboardOsMode.MACOS) {
+            listOf(
+                "⇧ Shift" to intArrayOf(KEY_LSHIFT, KEY_RSHIFT),
+                "⌃ Ctrl" to intArrayOf(KEY_LCTRL, KEY_RCTRL),
+                "⌥ Opt" to intArrayOf(KEY_LALT, KEY_RALT),
+                "⌘ Cmd" to intArrayOf(KEY_LWIN, KEY_RWIN)
+            )
+        } else {
+            listOf(
+                "Shift" to intArrayOf(KEY_LSHIFT, KEY_RSHIFT),
+                "Ctrl" to intArrayOf(KEY_LCTRL, KEY_RCTRL),
+                "Alt" to intArrayOf(KEY_LALT, KEY_RALT),
+                "Win" to intArrayOf(KEY_LWIN, KEY_RWIN)
+            )
+        }
         var any = false
         groups.forEach { (label, codes) ->
             val hasActive = codes.any { (modifierStates[it] ?: MOD_NEUTRAL) != MOD_NEUTRAL }
@@ -840,14 +930,24 @@ class KeyboardUIController(
             modifierStates.values.all { it == MOD_NEUTRAL } && !sentLeftShift && !sentRightShift
         ) return
 
-        val pressedCodes = pressedSpecs.values.map { it.code }.toSet()
+        val specsSnapshot = pressedSpecs.values.toList()
         pressedSpecs.clear()
-        pressedCodes.forEach { listener.sendKeyEvent(false, it.toShort()) }
+        val releasedCodes = HashSet<Int>()
+        specsSnapshot.forEach { spec ->
+            val comboCodes = spec.combo
+            if (!comboCodes.isNullOrEmpty()) {
+                comboCodes.asReversed().forEach { code ->
+                    if (releasedCodes.add(code)) listener.sendKeyEvent(false, resolveOutboundKeyCode(code))
+                }
+            } else if (releasedCodes.add(spec.code)) {
+                listener.sendKeyEvent(false, resolveOutboundKeyCode(spec.code))
+            }
+        }
         val activeModifiers = modifierStates.filterValues { it != MOD_NEUTRAL }.keys.toList()
         modifierStates.keys.forEach { modifierStates[it] = MOD_NEUTRAL }
         physicallyHeldModifiers.clear()
         activeModifiers.filter { it != KEY_LSHIFT && it != KEY_RSHIFT }
-            .forEach { listener.sendKeyEvent(false, it.toShort()) }
+            .forEach { listener.sendKeyEvent(false, resolveOutboundKeyCode(it)) }
         syncShiftKeys()
         keyPopup?.visibility = View.GONE
 
@@ -892,6 +992,8 @@ class KeyboardUIController(
         private const val KEY_OPACITY = "keyboard_opacity"
         private const val KEY_OPACITY_PERCENT = "keyboard_opacity_percent"
         private const val KEY_PAGE = "keyboard_page"
+        private const val KEY_OS_MODE = "keyboard_os_mode"
+        private const val KEY_MAC_CMD_AS_RALT = "keyboard_mac_cmd_as_ralt"
         private const val KEY_MINI = "keyboard_mini"
         private const val KEY_IS_MINI = "keyboard_is_mini"
         private const val KEY_HEIGHT_DP = "keyboard_key_height_dp"

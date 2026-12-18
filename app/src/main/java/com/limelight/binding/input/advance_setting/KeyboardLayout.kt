@@ -18,6 +18,11 @@ internal enum class KeyboardPage {
     NUMPAD
 }
 
+internal enum class KeyboardOsMode {
+    WINDOWS,
+    MACOS
+}
+
 internal enum class KeyKind {
     NORMAL,
     MODIFIER,
@@ -33,13 +38,15 @@ internal data class KeySpec(
     val weight: Float = 1f,
     val kind: KeyKind = KeyKind.NORMAL,
     val page: KeyboardPage? = null,
-    val shift: Boolean = false
+    val shift: Boolean = false,
+    val combo: List<Int>? = null
 ) {
     val isPageKey: Boolean get() = page != null
+    val isComboKey: Boolean get() = !combo.isNullOrEmpty()
     val isModifier: Boolean get() = kind == KeyKind.MODIFIER
     val popupLabel: String?
         get() {
-            if (isPageKey || isModifier) return null
+            if (isPageKey || isModifier || isComboKey) return null
             if (kind == KeyKind.SPACE) return null
             if (label.isEmpty()) return null
             val first = label.substringBefore(' ')
@@ -178,6 +185,7 @@ internal object KeyboardRows {
     private const val ALT_LEFT = KeyEvent.KEYCODE_ALT_LEFT
     private const val ALT_RIGHT = KeyEvent.KEYCODE_ALT_RIGHT
     private const val META_LEFT = KeyEvent.KEYCODE_META_LEFT
+    private const val META_RIGHT = KeyEvent.KEYCODE_META_RIGHT
     private const val ARROW_LEFT = KeyEvent.KEYCODE_DPAD_LEFT
     private const val ARROW_RIGHT = KeyEvent.KEYCODE_DPAD_RIGHT
     private const val ARROW_UP = KeyEvent.KEYCODE_DPAD_UP
@@ -219,13 +227,13 @@ internal object KeyboardRows {
         key(KeyEvent.KEYCODE_9, "9", "("), key(KeyEvent.KEYCODE_0, "0", ")")
     )
 
-    fun rows(tier: KeyboardTier): List<KeyboardRowSpec> = when (tier) {
-        KeyboardTier.POCKET -> pocketRows()
-        KeyboardTier.STANDARD -> standardRows()
-        KeyboardTier.STUDIO -> studioRows()
+    fun rows(tier: KeyboardTier, osMode: KeyboardOsMode = KeyboardOsMode.WINDOWS): List<KeyboardRowSpec> = when (tier) {
+        KeyboardTier.POCKET -> pocketRows(osMode)
+        KeyboardTier.STANDARD -> standardRows(osMode)
+        KeyboardTier.STUDIO -> studioRows(osMode)
     }
 
-    private fun pocketRows(): List<KeyboardRowSpec> = listOf(
+    private fun pocketRows(osMode: KeyboardOsMode): List<KeyboardRowSpec> = listOf(
         KeyboardRowSpec(qwerty),
         KeyboardRowSpec(home + special(BACKSPACE, "⌫")),
         KeyboardRowSpec(
@@ -236,7 +244,7 @@ internal object KeyboardRows {
         KeyboardRowSpec(
             listOf(
                 page("?123", KeyboardPage.NUM, 1.2f),
-                mod(CTRL_LEFT, "Ctrl", 1.1f),
+                if (osMode == KeyboardOsMode.MACOS) mod(META_LEFT, "⌘", 1.1f) else mod(CTRL_LEFT, "Ctrl", 1.1f),
                 KeySpec(code = SPACE, label = "space", weight = 2.9f, kind = KeyKind.SPACE),
                 key(KeyEvent.KEYCODE_COMMA, ",", "<"),
                 key(KeyEvent.KEYCODE_PERIOD, ".", ">"),
@@ -270,8 +278,33 @@ internal object KeyboardRows {
         )
     )
 
-    private fun standardRows(): List<KeyboardRowSpec> {
+    private fun standardRows(osMode: KeyboardOsMode): List<KeyboardRowSpec> {
         val top = commonTopRows()
+        val bottomRow = if (osMode == KeyboardOsMode.MACOS) {
+            listOf(
+                mod(CTRL_LEFT, "⌃", 1.2f),
+                mod(ALT_LEFT, "⌥", 1.2f),
+                mod(META_LEFT, "⌘", 1.2f),
+                KeySpec(code = SPACE, label = "space", weight = 5.9f, kind = KeyKind.SPACE),
+                mod(META_RIGHT, "⌘", 1.25f),
+                mod(ALT_RIGHT, "⌥", 1.25f),
+                special(ARROW_LEFT, "←"),
+                special(ARROW_DOWN, "↓"),
+                special(ARROW_RIGHT, "→")
+            )
+        } else {
+            listOf(
+                mod(CTRL_LEFT, "Ctrl", 1.4f),
+                mod(META_LEFT, "Win", 1.1f),
+                mod(ALT_LEFT, "Alt", 1.1f),
+                KeySpec(code = SPACE, label = "space", weight = 5.9f, kind = KeyKind.SPACE),
+                mod(ALT_RIGHT, "Alt", 1.1f),
+                mod(CTRL_RIGHT, "Ctrl", 1.4f),
+                special(ARROW_LEFT, "←"),
+                special(ARROW_DOWN, "↓"),
+                special(ARROW_RIGHT, "→")
+            )
+        }
         return top + listOf(
             KeyboardRowSpec(
                 listOf(mod(SHIFT_LEFT, "⇧ Shift", 2.25f)) + bottom + listOf(
@@ -282,24 +315,31 @@ internal object KeyboardRows {
                     special(ARROW_UP, "↑")
                 )
             ),
-            KeyboardRowSpec(
-                listOf(
-                    mod(CTRL_LEFT, "Ctrl", 1.4f),
-                    mod(META_LEFT, "Win", 1.1f),
-                    mod(ALT_LEFT, "Alt", 1.1f),
-                    KeySpec(code = SPACE, label = "space", weight = 5.9f, kind = KeyKind.SPACE),
-                    mod(ALT_RIGHT, "Alt", 1.1f),
-                    mod(CTRL_RIGHT, "Ctrl", 1.4f),
-                    special(ARROW_LEFT, "←"),
-                    special(ARROW_DOWN, "↓"),
-                    special(ARROW_RIGHT, "→")
-                )
-            )
+            KeyboardRowSpec(bottomRow)
         )
     }
 
-    private fun studioRows(): List<KeyboardRowSpec> {
+    private fun studioRows(osMode: KeyboardOsMode): List<KeyboardRowSpec> {
         val top = commonTopRows()
+        val bottomRow = if (osMode == KeyboardOsMode.MACOS) {
+            listOf(
+                mod(CTRL_LEFT, "⌃ Ctrl", 1.4f),
+                mod(ALT_LEFT, "⌥ Opt", 1.1f),
+                mod(META_LEFT, "⌘ Cmd", 1.1f),
+                KeySpec(code = SPACE, label = "space", weight = 8.9f, kind = KeyKind.SPACE),
+                mod(META_RIGHT, "⌘ Cmd", 1.1f),
+                mod(ALT_RIGHT, "⌥ Opt", 1.4f)
+            )
+        } else {
+            listOf(
+                mod(CTRL_LEFT, "Ctrl", 1.4f),
+                mod(META_LEFT, "Win", 1.1f),
+                mod(ALT_LEFT, "Alt", 1.1f),
+                KeySpec(code = SPACE, label = "space", weight = 8.9f, kind = KeyKind.SPACE),
+                mod(ALT_RIGHT, "Alt", 1.1f),
+                mod(CTRL_RIGHT, "Ctrl", 1.4f)
+            )
+        }
         return top + listOf(
             KeyboardRowSpec(
                 listOf(mod(SHIFT_LEFT, "⇧ Shift", 2.25f)) + bottom + listOf(
@@ -309,16 +349,7 @@ internal object KeyboardRows {
                     mod(SHIFT_RIGHT, "⇧ Shift", 2.75f)
                 )
             ),
-            KeyboardRowSpec(
-                listOf(
-                    mod(CTRL_LEFT, "Ctrl", 1.4f),
-                    mod(META_LEFT, "Win", 1.1f),
-                    mod(ALT_LEFT, "Alt", 1.1f),
-                    KeySpec(code = SPACE, label = "space", weight = 8.9f, kind = KeyKind.SPACE),
-                    mod(ALT_RIGHT, "Alt", 1.1f),
-                    mod(CTRL_RIGHT, "Ctrl", 1.4f)
-                )
-            )
+            KeyboardRowSpec(bottomRow)
         )
     }
 

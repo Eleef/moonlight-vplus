@@ -117,4 +117,22 @@ class KeyboardPageLayoutsTest {
         assertTrue(codes.contains(KeyEvent.KEYCODE_ESCAPE))
         assertTrue(codes.contains(KeyEvent.KEYCODE_DPAD_UP))
     }
+
+    @Test
+    fun macOsModeProvidesMacModifiersAndComboKeys() {
+        for (tier in listOf(KeyboardTier.POCKET, KeyboardTier.STANDARD, KeyboardTier.STUDIO)) {
+            val mainKeys = KeyboardPageLayouts.spec(KeyboardPage.MAIN, tier, KeyboardOsMode.MACOS).rowKeys()
+            assertTrue(mainKeys.any { it.label.contains("⌘") && it.code == KeyEvent.KEYCODE_META_LEFT })
+            if (tier != KeyboardTier.POCKET) {
+                assertTrue(mainKeys.any { it.label.contains("⌥") && it.code == KeyEvent.KEYCODE_ALT_LEFT })
+                assertTrue(mainKeys.any { it.label.contains("⌃") && it.code == KeyEvent.KEYCODE_CTRL_LEFT })
+            }
+
+            val navKeys = KeyboardPageLayouts.spec(KeyboardPage.NAV, tier, KeyboardOsMode.MACOS).rowKeys()
+            assertTrue(navKeys.any { it.isComboKey && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_SPACE) })
+            assertTrue(navKeys.any { it.isComboKey && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_TAB) })
+            assertTrue(navKeys.any { it.isComboKey && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_C) })
+            assertTrue(navKeys.any { it.isComboKey && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_V) })
+        }
+    }
 }
