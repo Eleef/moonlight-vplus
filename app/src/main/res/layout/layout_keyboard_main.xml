@@ -98,12 +98,12 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
-        <TextView style="@style/KeyboardKeyRefined.Modifier.W15" android:tag="k113" android:text="Ctrl"/>
-        <TextView style="@style/KeyboardKeyRefined.Modifier.W15" android:tag="k117" android:text="Win"/>
-        <TextView style="@style/KeyboardKeyRefined.Modifier.W15" android:tag="k57" android:text="Alt"/>
+        <TextView style="@style/KeyboardKeyRefined.Modifier.W15" android:tag="k113" android:text="Ctrl/⌃"/>
+        <TextView style="@style/KeyboardKeyRefined.Modifier.W15" android:tag="k117" android:text="Win/⌘"/>
+        <TextView style="@style/KeyboardKeyRefined.Modifier.W15" android:tag="k57" android:text="Alt/⌥"/>
         <TextView style="@style/KeyboardKeyRefined.Normal.W61" android:tag="k62" android:text="Space"/>
-        <TextView style="@style/KeyboardKeyRefined.Modifier.W15" android:tag="k58" android:text="Alt"/>
-        <TextView style="@style/KeyboardKeyRefined.Modifier.W15" android:tag="k114" android:text="Ctrl"/>
+        <TextView style="@style/KeyboardKeyRefined.Modifier.W15" android:tag="k58" android:text="Alt/⌥"/>
+        <TextView style="@style/KeyboardKeyRefined.Modifier.W15" android:tag="k114" android:text="Ctrl/⌃"/>
         <TextView style="@style/KeyboardKeyRefined.Normal" android:tag="k21" android:text="←"/>
         <TextView style="@style/KeyboardKeyRefined.Normal" android:tag="k20" android:text="↓"/>
         <TextView style="@style/KeyboardKeyRefined.Normal" android:tag="k22" android:text="→"/>

@@ -414,6 +414,7 @@ class ElementController(private val controllerManager: ControllerManager, layout
         bindAddElementButton(R.id.page_edit_bundle_fps, null, CrownTemplateBundles.BundleType.FPS)
         bindAddElementButton(R.id.page_edit_bundle_moba, null, CrownTemplateBundles.BundleType.MOBA)
         bindAddElementButton(R.id.page_edit_bundle_desktop, null, CrownTemplateBundles.BundleType.DESKTOP)
+        bindAddElementButton(R.id.page_edit_bundle_mac_desktop, null, CrownTemplateBundles.BundleType.MAC_DESKTOP)
 
         bindAddElementButton(R.id.page_edit_add_digital_common_button,
             DigitalCommonButton.getInitialInfo())
@@ -492,7 +493,8 @@ class ElementController(private val controllerManager: ControllerManager, layout
                 R.id.page_edit_bundle_gamepad,
                 R.id.page_edit_bundle_fps,
                 R.id.page_edit_bundle_moba,
-                R.id.page_edit_bundle_desktop
+                R.id.page_edit_bundle_desktop,
+                R.id.page_edit_bundle_mac_desktop
             )
         )
         reflowActionRows(
@@ -643,6 +645,7 @@ class ElementController(private val controllerManager: ControllerManager, layout
             CrownTemplateBundles.BundleType.FPS -> context.getString(R.string.crown_bundle_fps)
             CrownTemplateBundles.BundleType.MOBA -> context.getString(R.string.crown_bundle_moba)
             CrownTemplateBundles.BundleType.DESKTOP -> context.getString(R.string.crown_bundle_desktop)
+            CrownTemplateBundles.BundleType.MAC_DESKTOP -> context.getString(R.string.crown_bundle_mac_desktop)
         }
         showToast(context.getString(R.string.crown_bundle_added, label))
     }

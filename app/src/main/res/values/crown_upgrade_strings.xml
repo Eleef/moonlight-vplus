@@ -80,6 +80,7 @@
     <string name="crown_bundle_fps">FPS / TPS Mouse-Key Bundle</string>
     <string name="crown_bundle_moba">MOBA / ARPG Skill Bundle</string>
     <string name="crown_bundle_desktop">Desktop Shortcut Bundle</string>
+    <string name="crown_bundle_mac_desktop">macOS Desktop Bundle</string>
     <string name="crown_bundle_added">Added %1$s</string>
 
     <string name="crown_toolbar_grid">Grid</string>

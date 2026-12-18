@@ -144,6 +144,7 @@ class CrownFloatingToolbarController(
         QuickKeyChip("Shift", "k${KeyEvent.KEYCODE_SHIFT_LEFT}"),
         QuickKeyChip("Ctrl", "k${KeyEvent.KEYCODE_CTRL_LEFT}"),
         QuickKeyChip("Alt", "k${KeyEvent.KEYCODE_ALT_LEFT}"),
+        QuickKeyChip("⌘ Cmd", "k${KeyEvent.KEYCODE_META_LEFT}"),
         QuickKeyChip("E", "k${KeyEvent.KEYCODE_E}"),
         QuickKeyChip("F", "k${KeyEvent.KEYCODE_F}"),
         QuickKeyChip("R", "k${KeyEvent.KEYCODE_R}"),

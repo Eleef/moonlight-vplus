@@ -253,6 +253,14 @@
                     <ImageView style="@style/CrownEditActionArrow" />
                 </LinearLayout>
 
+                <LinearLayout
+                    android:id="@+id/page_edit_bundle_mac_desktop"
+                    style="@style/CrownEditActionRow"
+                    android:contentDescription="@string/crown_bundle_mac_desktop">
+                    <TextView style="@style/CrownEditActionLabel" android:text="@string/crown_bundle_mac_desktop" />
+                    <ImageView style="@style/CrownEditActionArrow" />
+                </LinearLayout>
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

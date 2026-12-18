@@ -17,7 +17,8 @@ object CrownTemplateBundles {
         GAMEPAD(R.string.crown_bundle_gamepad),
         FPS(R.string.crown_bundle_fps),
         MOBA(R.string.crown_bundle_moba),
-        DESKTOP(R.string.crown_bundle_desktop)
+        DESKTOP(R.string.crown_bundle_desktop),
+        MAC_DESKTOP(R.string.crown_bundle_mac_desktop)
     }
 
     fun applyBundle(
@@ -238,6 +239,69 @@ object CrownTemplateBundles {
                     "Alt+Tab",
                     listOf("k${KeyEvent.KEYCODE_ALT_LEFT}", "k${KeyEvent.KEYCODE_TAB}"),
                     0.38f, 0.58f
+                )
+
+                val perf = SimplifyPerformance.getInitialInfo(context)
+                val pw = dpPx(140)
+                val ph = dpPx(28)
+                perf.put(Element.COLUMN_INT_ELEMENT_WIDTH, pw)
+                perf.put(Element.COLUMN_INT_ELEMENT_HEIGHT, ph)
+                perf.put(Element.COLUMN_INT_ELEMENT_CENTRAL_X, clampX((w * 0.50f).roundToInt(), pw))
+                perf.put(Element.COLUMN_INT_ELEMENT_CENTRAL_Y, clampY((h * 0.10f).roundToInt(), ph))
+                created.add(insertElement(perf))
+            }
+
+            BundleType.MAC_DESKTOP -> {
+                addButton("LMB", "m1", 0.82f, 0.74f, 52, widthDp = 64, heightDp = 48, roundPill = false)
+                addButton("RMB", "m3", 0.91f, 0.74f, 52, widthDp = 64, heightDp = 48, roundPill = false)
+                addButton("↑", "SU", 0.91f, 0.56f, 44)
+                addButton("↓", "SD", 0.91f, 0.88f, 44)
+                addButton("ESC", "k${KeyEvent.KEYCODE_ESCAPE}", 0.10f, 0.14f, 40, widthDp = 58, heightDp = 36, roundPill = false)
+                addButton("TAB", "k${KeyEvent.KEYCODE_TAB}", 0.19f, 0.14f, 40, widthDp = 58, heightDp = 36, roundPill = false)
+                addButton("↵", "k${KeyEvent.KEYCODE_ENTER}", 0.86f, 0.40f, 44, widthDp = 74, heightDp = 42, roundPill = false)
+                addButton("⌫", "k${KeyEvent.KEYCODE_DEL}", 0.75f, 0.40f, 44, widthDp = 62, heightDp = 42, roundPill = false)
+                addButton("KEY", "PKS", 0.10f, 0.28f, 40, widthDp = 58, heightDp = 36, roundPill = false)
+
+                addCombine(
+                    "⌘+C",
+                    listOf("k${KeyEvent.KEYCODE_META_LEFT}", "k${KeyEvent.KEYCODE_C}"),
+                    0.28f, 0.30f
+                )
+                addCombine(
+                    "⌘+V",
+                    listOf("k${KeyEvent.KEYCODE_META_LEFT}", "k${KeyEvent.KEYCODE_V}"),
+                    0.28f, 0.44f
+                )
+                addCombine(
+                    "⌘+Z",
+                    listOf("k${KeyEvent.KEYCODE_META_LEFT}", "k${KeyEvent.KEYCODE_Z}"),
+                    0.28f, 0.58f
+                )
+                addCombine(
+                    "⌘+W",
+                    listOf("k${KeyEvent.KEYCODE_META_LEFT}", "k${KeyEvent.KEYCODE_W}"),
+                    0.28f, 0.72f
+                )
+                addCombine(
+                    "⌘+Space",
+                    listOf("k${KeyEvent.KEYCODE_META_LEFT}", "k${KeyEvent.KEYCODE_SPACE}"),
+                    0.44f, 0.30f,
+                    widthDp = 82
+                )
+                addCombine(
+                    "⌘+Tab",
+                    listOf("k${KeyEvent.KEYCODE_META_LEFT}", "k${KeyEvent.KEYCODE_TAB}"),
+                    0.44f, 0.44f
+                )
+                addCombine(
+                    "⌃+←",
+                    listOf("k${KeyEvent.KEYCODE_CTRL_LEFT}", "k${KeyEvent.KEYCODE_DPAD_LEFT}"),
+                    0.44f, 0.58f
+                )
+                addCombine(
+                    "⌃+→",
+                    listOf("k${KeyEvent.KEYCODE_CTRL_LEFT}", "k${KeyEvent.KEYCODE_DPAD_RIGHT}"),
+                    0.44f, 0.72f
                 )
 
                 val perf = SimplifyPerformance.getInitialInfo(context)

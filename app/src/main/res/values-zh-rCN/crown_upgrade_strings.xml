@@ -80,6 +80,7 @@
     <string name="crown_bundle_fps">FPS / TPS 键鼠包</string>
     <string name="crown_bundle_moba">MOBA / 动作技能包</string>
     <string name="crown_bundle_desktop">桌面办公快捷组</string>
+    <string name="crown_bundle_mac_desktop">macOS 桌面快捷组</string>
     <string name="crown_bundle_added">已投放「%1$s」</string>
 
     <string name="crown_toolbar_grid">网格</string>
