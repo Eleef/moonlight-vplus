@@ -834,6 +834,24 @@ class GameMenu(
         }
 
         if (isTouchscreenTrackpad) {
+            val macTouchModeToggleAction = Runnable { toggleMacTouchMode() }
+            touchModeOptionsList.add(
+                MenuOption(
+                    label = getString(R.string.game_menu_mac_touch_mode),
+                    isWithGameFocus = false,
+                    runnable = macTouchModeToggleAction,
+                    iconKey = null,
+                    isShowIcon = false,
+                    isKeepDialog = true,
+                    subtitle = getString(R.string.summary_mac_touch_mode),
+                    inlineControl = InlineControl.Toggle(
+                        checked = game.prefConfig.enableMacTouchMode,
+                        toggleAction = macTouchModeToggleAction
+                    ),
+                    presentation = GameMenuOptionPresentation.COMPATIBLE_ACTION
+                )
+            )
+
             val localCursorToggleAction = Runnable { toggleLocalCursorRendering() }
             touchModeOptionsList.add(
                 MenuOption(
@@ -905,6 +923,23 @@ class GameMenu(
                 GameMenuPageLayout.TOUCH_MODE
             )
         }
+    }
+
+    private fun toggleMacTouchMode() {
+        game.prefConfig.enableMacTouchMode = !game.prefConfig.enableMacTouchMode
+        game.cursorServiceManager.refreshCursorMode()
+        game.prefConfig.writePreferences(game)
+        Toast.makeText(
+            game,
+            getString(
+                if (game.prefConfig.enableMacTouchMode) {
+                    R.string.toast_mac_touch_mode_enabled
+                } else {
+                    R.string.toast_mac_touch_mode_disabled
+                }
+            ),
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     private fun toggleLocalCursorRendering() {

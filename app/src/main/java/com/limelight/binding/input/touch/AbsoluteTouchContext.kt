@@ -5,11 +5,13 @@ import android.os.Looper
 import android.view.View
 import com.limelight.nvstream.NvConnection
 import com.limelight.nvstream.input.MouseButtonPacket
+import com.limelight.preferences.PreferenceConfiguration
 
 class AbsoluteTouchContext(
     private val conn: NvConnection,
     private val actionIndex: Int,
-    private var targetView: View
+    private var targetView: View,
+    private val prefConfig: PreferenceConfiguration? = null
 ) : TouchContext {
     private var lastTouchDownX = 0
     private var lastTouchDownY = 0
@@ -82,7 +84,9 @@ class AbsoluteTouchContext(
             ) {
                 updatePosition(eventX, eventY)
             }
-            MacCursorWakeHelper.wakeIfNeeded(conn, force = eventTime - lastTouchUpTime > IDLE_WAKE_THRESHOLD_MS)
+            if (prefConfig?.isMacPersistentCursorActive != false) {
+                MacCursorWakeHelper.wakeIfNeeded(conn, force = eventTime - lastTouchUpTime > IDLE_WAKE_THRESHOLD_MS)
+            }
             startTapDownTimer()
             startLongPressTimer()
         }
@@ -195,7 +199,9 @@ class AbsoluteTouchContext(
             ) {
                 tapConfirmed()
                 updatePosition(eventX, eventY)
-                MacCursorWakeHelper.wakeIfNeeded(conn)
+                if (prefConfig?.isMacPersistentCursorActive != false) {
+                    MacCursorWakeHelper.wakeIfNeeded(conn)
+                }
             }
         } else if (actionIndex == 1) {
             if (distanceExceeds(

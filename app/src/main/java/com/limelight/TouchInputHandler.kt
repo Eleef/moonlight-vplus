@@ -15,6 +15,7 @@ import androidx.annotation.RequiresApi
 import com.limelight.binding.input.DesktopMousePosition
 import com.limelight.binding.input.touch.AbsoluteTouchContext
 import com.limelight.binding.input.touch.EnhancedTouchGestureRouteOwner
+import com.limelight.binding.input.touch.MacThreeFingerGestureDetector
 import com.limelight.binding.input.touch.NativeTouchContext
 import com.limelight.binding.input.touch.RelativeTouchContext
 import com.limelight.binding.input.touch.TouchContext
@@ -28,6 +29,7 @@ import com.limelight.binding.input.touchpad.ScreenDs5ClickGestureDetector
 import com.limelight.binding.input.touchpad.TouchpadZoneGeometry
 import com.limelight.binding.input.virtual_controller.VirtualController
 import com.limelight.nvstream.NvConnection
+import com.limelight.nvstream.input.KeyboardPacket
 import com.limelight.nvstream.input.MouseButtonPacket
 import com.limelight.nvstream.jni.MoonBridge
 import com.limelight.preferences.PreferenceConfiguration
@@ -153,6 +155,17 @@ class TouchInputHandler(private val game: Game) {
         toggleKeyboard = { game.toggleKeyboard() }
     )
 
+    private val macThreeFingerGesture = MacThreeFingerGestureDetector(
+        density = game.resources.displayMetrics.density,
+        cancelHostTouches = ::cancelTouchesForPanZoom,
+        onSwipe = ::handleMacThreeFingerSwipe,
+        onTap = {
+            if (game.prefConfig.nativeTouchFingersToToggleKeyboard > 0) {
+                game.toggleKeyboard()
+            }
+        }
+    )
+
     private var lastAbsTouchUpTime = 0L
     private var lastAbsTouchDownTime = 0L
     private var lastAbsTouchUpX = 0f
@@ -190,6 +203,7 @@ class TouchInputHandler(private val game: Game) {
 
     @RequiresApi(Build.VERSION_CODES.O)
     fun handleMotionEvent(view: View?, event: MotionEvent): Boolean {
+        if (macThreeFingerGesture.handleOwnedEvent(event)) return true
         if (threeFingerPanZoom.handleOwnedEvent(event)) return true
         if (!game.grabbedInput) return threeFingerPanZoom.isDrainingSequence(event)
 
@@ -574,6 +588,16 @@ class TouchInputHandler(private val game: Game) {
                 val keyboardTapFingers = game.prefConfig.nativeTouchFingersToToggleKeyboard
                     .takeIf { it > 0 }
                     ?.let { (if (enhancedTouchRouteOwner.ownsContinuation()) it else 3)..Int.MAX_VALUE }
+                if (game.prefConfig.touchscreenTrackpad &&
+                    game.prefConfig.isMacThreeFingerGesturesActive &&
+                    !game.prefConfig.screenDs5Touchpad &&
+                    !game.getisTouchOverrideEnabled() &&
+                    !editingController &&
+                    macThreeFingerGesture.tryStart(event)
+                ) {
+                    return true
+                }
+
                 if (game.prefConfig.enableThreeFingerPanZoom && !game.prefConfig.screenDs5Touchpad &&
                     !game.getisTouchOverrideEnabled() &&
                     !editingController && threeFingerPanZoom.tryStart(
@@ -685,6 +709,14 @@ class TouchInputHandler(private val game: Game) {
                             twoFingerTapPending = false
                         }
                         context.touchDownEvent(coords[0].toInt(), coords[1].toInt(), event.eventTime, true)
+                        if (event.pointerCount == 1 && game.prefConfig.touchscreenTrackpad) {
+                            (context as? RelativeTouchContext)?.updateFirmPress(
+                                event.getPressure(actionIndex),
+                                event.getSize(actionIndex),
+                                event.isDeepPress(),
+                                isInitialDown = true
+                            )
+                        }
                         if (event.pointerCount == 1) {
                             showTouchCursorForFinger(event, actionIndex, coords)
                         }
@@ -777,6 +809,14 @@ class TouchInputHandler(private val game: Game) {
                                 val cc = getNormalizedCoordinates(game.streamView, event.getX(tc.getActionIndex()), event.getY(tc.getActionIndex()))
                                 tc.touchMoveEvent(cc[0].toInt(), cc[1].toInt(), event.eventTime)
                             }
+                        }
+                        if (event.pointerCount == 1 && game.prefConfig.touchscreenTrackpad) {
+                            (touchContextMap[0] as? RelativeTouchContext)?.updateFirmPress(
+                                event.getPressure(0),
+                                event.getSize(0),
+                                event.isDeepPress(),
+                                isInitialDown = false
+                            )
                         }
                         if (event.pointerCount == 1) {
                             showTouchCursorForFinger(event, 0, getNormalizedCoordinates(game.streamView, event.getX(0), event.getY(0)))
@@ -1840,6 +1880,26 @@ class TouchInputHandler(private val game: Game) {
 
     fun cancelThreeFingerPanZoom() {
         threeFingerPanZoom.cancel()
+        macThreeFingerGesture.cancel()
+    }
+
+    private fun handleMacThreeFingerSwipe(direction: MacThreeFingerGestureDetector.Direction) {
+        val conn = game.conn ?: return
+        val arrowVk = when (direction) {
+            MacThreeFingerGestureDetector.Direction.UP -> 0x26    // VK_UP -> Mission Control (Ctrl+Up)
+            MacThreeFingerGestureDetector.Direction.DOWN -> 0x28  // VK_DOWN -> App Expose (Ctrl+Down)
+            MacThreeFingerGestureDetector.Direction.LEFT -> 0x27  // VK_RIGHT -> Next Space (Ctrl+Right)
+            MacThreeFingerGestureDetector.Direction.RIGHT -> 0x25 // VK_LEFT -> Previous Space (Ctrl+Left)
+        }
+        val ctrlKeyCode = (0x8000 or 0xA2).toShort() // VK_LCONTROL
+        val arrowKeyCode = (0x8000 or arrowVk).toShort()
+        game.streamView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        conn.sendKeyboardInput(ctrlKeyCode, KeyboardPacket.KEY_DOWN, KeyboardPacket.MODIFIER_CTRL, 0)
+        conn.sendKeyboardInput(arrowKeyCode, KeyboardPacket.KEY_DOWN, KeyboardPacket.MODIFIER_CTRL, 0)
+        screenDs5ClickHandler.postDelayed({
+            conn.sendKeyboardInput(arrowKeyCode, KeyboardPacket.KEY_UP, KeyboardPacket.MODIFIER_CTRL, 0)
+            conn.sendKeyboardInput(ctrlKeyCode, KeyboardPacket.KEY_UP, 0, 0)
+        }, MAC_GESTURE_KEY_HOLD_MS)
     }
 
     private fun cancelTouchesForPanZoom() {
@@ -1872,7 +1932,7 @@ class TouchInputHandler(private val game: Game) {
         systemScrollX.reset()
         systemScrollY.reset()
         for (i in 0 until TOUCH_CONTEXT_LENGTH) {
-            absoluteTouchContextMap[i] = AbsoluteTouchContext(conn, i, streamView)
+            absoluteTouchContextMap[i] = AbsoluteTouchContext(conn, i, streamView, prefConfig)
             relativeTouchContextMap[i] = RelativeTouchContext(conn, i, streamView, prefConfig)
         }
         touchContextMap = if (!prefConfig.touchscreenTrackpad) absoluteTouchContextMap else relativeTouchContextMap
@@ -1881,6 +1941,7 @@ class TouchInputHandler(private val game: Game) {
 
     companion object {
         const val TOUCH_CONTEXT_LENGTH = 2
+        private const val MAC_GESTURE_KEY_HOLD_MS = 45L
         private const val TWO_FINGER_TAP_THRESHOLD = 100L
         private const val TWO_FINGER_MOVE_THRESHOLD = 40f
         // Matches the verified HarmonyOS DS5 touchpad behavior (24vp tap slop,

@@ -217,6 +217,15 @@ android {
     def hasSigningConfig = keystorePath != null && keystorePassword != null && envKeyAlias != null && envKeyPassword != null && new File(keystorePath).exists()
 
     signingConfigs {
+        debug {
+            def fixedDebugKeystore = file("debug.keystore")
+            if (fixedDebugKeystore.exists()) {
+                storeFile fixedDebugKeystore
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
         if (hasSigningConfig) {
             release {
                 storeFile file(keystorePath)

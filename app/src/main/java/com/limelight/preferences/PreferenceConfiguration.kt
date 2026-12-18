@@ -98,6 +98,27 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
     var enableDoubleClickDrag = false
     var doubleTapTimeThreshold = 0
     var enableLocalCursorRendering = false
+    var enableMacTouchMode = DEFAULT_ENABLE_MAC_TOUCH_MODE
+    var enableMacPointerAccel = DEFAULT_ENABLE_MAC_POINTER_ACCEL
+    var enableMacInertialScroll = DEFAULT_ENABLE_MAC_INERTIAL_SCROLL
+    var enableMacThreeFingerGestures = DEFAULT_ENABLE_MAC_THREE_FINGER_GESTURES
+    var enableMacPressClick = DEFAULT_ENABLE_MAC_PRESS_CLICK
+    var enableMacPersistentCursor = DEFAULT_ENABLE_MAC_PERSISTENT_CURSOR
+
+    val isMacPointerAccelActive: Boolean
+        get() = enableMacTouchMode && enableMacPointerAccel
+
+    val isMacInertialScrollActive: Boolean
+        get() = enableMacTouchMode && enableMacInertialScroll
+
+    val isMacThreeFingerGesturesActive: Boolean
+        get() = enableMacTouchMode && enableMacThreeFingerGestures
+
+    val isMacPressClickActive: Boolean
+        get() = enableMacTouchMode && enableMacPressClick
+
+    val isMacPersistentCursorActive: Boolean
+        get() = enableMacTouchMode && enableMacPersistentCursor
     var optimizeHardwareTouchpad = false
     /** Percent. 100 keeps the physical touchpad size reported to the host. */
     var hardwareTouchpadPointerSpeedPercent = DEFAULT_HARDWARE_TOUCHPAD_POINTER_SPEED
@@ -449,6 +470,12 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
                 )
                 .putBoolean(ENABLE_DOUBLE_CLICK_DRAG_PREF_STRING, enableDoubleClickDrag)
                 .putBoolean(ENABLE_LOCAL_CURSOR_RENDERING_PREF_STRING, enableLocalCursorRendering)
+                .putBoolean(ENABLE_MAC_TOUCH_MODE_PREF_STRING, enableMacTouchMode)
+                .putBoolean(ENABLE_MAC_POINTER_ACCEL_PREF_STRING, enableMacPointerAccel)
+                .putBoolean(ENABLE_MAC_INERTIAL_SCROLL_PREF_STRING, enableMacInertialScroll)
+                .putBoolean(ENABLE_MAC_THREE_FINGER_GESTURES_PREF_STRING, enableMacThreeFingerGestures)
+                .putBoolean(ENABLE_MAC_PRESS_CLICK_PREF_STRING, enableMacPressClick)
+                .putBoolean(ENABLE_MAC_PERSISTENT_CURSOR_PREF_STRING, enableMacPersistentCursor)
                 .putBoolean(OPTIMIZE_HARDWARE_TOUCHPAD_PREF_STRING, optimizeHardwareTouchpad)
                 .putInt(HARDWARE_TOUCHPAD_POINTER_SPEED_PREF_STRING, hardwareTouchpadPointerSpeedPercent)
                 .putFloat(GYRO_SENSITIVITY_MULTIPLIER_PREF_STRING, gyroSensitivityMultiplier)
@@ -654,6 +681,12 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
         copy.hevcLowLatencyMode = this.hevcLowLatencyMode
         copy.enableDoubleClickDrag = this.enableDoubleClickDrag
         copy.enableLocalCursorRendering = this.enableLocalCursorRendering
+        copy.enableMacTouchMode = this.enableMacTouchMode
+        copy.enableMacPointerAccel = this.enableMacPointerAccel
+        copy.enableMacInertialScroll = this.enableMacInertialScroll
+        copy.enableMacThreeFingerGestures = this.enableMacThreeFingerGestures
+        copy.enableMacPressClick = this.enableMacPressClick
+        copy.enableMacPersistentCursor = this.enableMacPersistentCursor
         copy.optimizeHardwareTouchpad = this.optimizeHardwareTouchpad
         copy.hardwareTouchpadPointerSpeedPercent = this.hardwareTouchpadPointerSpeedPercent
         copy.gyroToRightStick = this.gyroToRightStick
@@ -684,6 +717,12 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
         private const val ENABLE_DOUBLE_CLICK_DRAG_PREF_STRING = "pref_enable_double_click_drag"
         private const val DOUBLE_TAP_TIME_THRESHOLD_PREF_STRING = "seekbar_double_tap_time_threshold"
         private const val ENABLE_LOCAL_CURSOR_RENDERING_PREF_STRING = "pref_enable_local_cursor_rendering"
+        private const val ENABLE_MAC_TOUCH_MODE_PREF_STRING = "pref_enable_mac_touch_mode"
+        private const val ENABLE_MAC_POINTER_ACCEL_PREF_STRING = "pref_enable_mac_pointer_accel"
+        private const val ENABLE_MAC_INERTIAL_SCROLL_PREF_STRING = "pref_enable_mac_inertial_scroll"
+        private const val ENABLE_MAC_THREE_FINGER_GESTURES_PREF_STRING = "pref_enable_mac_three_finger_gestures"
+        private const val ENABLE_MAC_PRESS_CLICK_PREF_STRING = "pref_enable_mac_press_click"
+        private const val ENABLE_MAC_PERSISTENT_CURSOR_PREF_STRING = "pref_enable_mac_persistent_cursor"
         private const val OPTIMIZE_HARDWARE_TOUCHPAD_PREF_STRING = "checkbox_optimize_hardware_touchpad"
         private const val HARDWARE_TOUCHPAD_POINTER_SPEED_PREF_STRING = "seekbar_hardware_touchpad_pointer_speed"
 
@@ -1055,6 +1094,12 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
         private const val DEFAULT_ENABLE_DOUBLE_CLICK_DRAG = false
         private const val DEFAULT_DOUBLE_TAP_TIME_THRESHOLD = 125 // 默认125ms
         private const val DEFAULT_ENABLE_LOCAL_CURSOR_RENDERING = false
+        private const val DEFAULT_ENABLE_MAC_TOUCH_MODE = true
+        private const val DEFAULT_ENABLE_MAC_POINTER_ACCEL = true
+        private const val DEFAULT_ENABLE_MAC_INERTIAL_SCROLL = true
+        private const val DEFAULT_ENABLE_MAC_THREE_FINGER_GESTURES = true
+        private const val DEFAULT_ENABLE_MAC_PRESS_CLICK = true
+        private const val DEFAULT_ENABLE_MAC_PERSISTENT_CURSOR = true
         private const val DEFAULT_OPTIMIZE_HARDWARE_TOUCHPAD = false
         const val DEFAULT_HARDWARE_TOUCHPAD_POINTER_SPEED = 100
         const val MIN_HARDWARE_TOUCHPAD_POINTER_SPEED = 50
@@ -1670,6 +1715,12 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
             config.enableDoubleClickDrag = prefs.getBoolean(ENABLE_DOUBLE_CLICK_DRAG_PREF_STRING, DEFAULT_ENABLE_DOUBLE_CLICK_DRAG)
             config.doubleTapTimeThreshold = prefs.getInt(DOUBLE_TAP_TIME_THRESHOLD_PREF_STRING, DEFAULT_DOUBLE_TAP_TIME_THRESHOLD)
             config.enableLocalCursorRendering = prefs.getBoolean(ENABLE_LOCAL_CURSOR_RENDERING_PREF_STRING, DEFAULT_ENABLE_LOCAL_CURSOR_RENDERING)
+            config.enableMacTouchMode = prefs.getBoolean(ENABLE_MAC_TOUCH_MODE_PREF_STRING, DEFAULT_ENABLE_MAC_TOUCH_MODE)
+            config.enableMacPointerAccel = prefs.getBoolean(ENABLE_MAC_POINTER_ACCEL_PREF_STRING, DEFAULT_ENABLE_MAC_POINTER_ACCEL)
+            config.enableMacInertialScroll = prefs.getBoolean(ENABLE_MAC_INERTIAL_SCROLL_PREF_STRING, DEFAULT_ENABLE_MAC_INERTIAL_SCROLL)
+            config.enableMacThreeFingerGestures = prefs.getBoolean(ENABLE_MAC_THREE_FINGER_GESTURES_PREF_STRING, DEFAULT_ENABLE_MAC_THREE_FINGER_GESTURES)
+            config.enableMacPressClick = prefs.getBoolean(ENABLE_MAC_PRESS_CLICK_PREF_STRING, DEFAULT_ENABLE_MAC_PRESS_CLICK)
+            config.enableMacPersistentCursor = prefs.getBoolean(ENABLE_MAC_PERSISTENT_CURSOR_PREF_STRING, DEFAULT_ENABLE_MAC_PERSISTENT_CURSOR)
             config.optimizeHardwareTouchpad = prefs.getBoolean(OPTIMIZE_HARDWARE_TOUCHPAD_PREF_STRING, DEFAULT_OPTIMIZE_HARDWARE_TOUCHPAD)
             config.hardwareTouchpadPointerSpeedPercent = prefs.getInt(
                 HARDWARE_TOUCHPAD_POINTER_SPEED_PREF_STRING,

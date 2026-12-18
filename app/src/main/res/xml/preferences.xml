@@ -830,6 +830,46 @@
                     android:defaultValue="false" />
             </PreferenceCategory>
             <PreferenceCategory
+                android:key="category_settings_input_mac_touch"
+                android:title="@string/settings_section_input_mac_touch"
+                android:layout="@layout/preference_category_material">
+                <CheckBoxPreference
+                    android:key="pref_enable_mac_touch_mode"
+                    android:defaultValue="true"
+                    android:summary="@string/summary_mac_touch_mode"
+                    android:title="@string/title_mac_touch_mode" />
+                <CheckBoxPreference
+                    android:key="pref_enable_mac_pointer_accel"
+                    android:dependency="pref_enable_mac_touch_mode"
+                    android:defaultValue="true"
+                    android:summary="@string/summary_mac_pointer_accel"
+                    android:title="@string/title_mac_pointer_accel" />
+                <CheckBoxPreference
+                    android:key="pref_enable_mac_inertial_scroll"
+                    android:dependency="pref_enable_mac_touch_mode"
+                    android:defaultValue="true"
+                    android:summary="@string/summary_mac_inertial_scroll"
+                    android:title="@string/title_mac_inertial_scroll" />
+                <CheckBoxPreference
+                    android:key="pref_enable_mac_three_finger_gestures"
+                    android:dependency="pref_enable_mac_touch_mode"
+                    android:defaultValue="true"
+                    android:summary="@string/summary_mac_three_finger_gestures"
+                    android:title="@string/title_mac_three_finger_gestures" />
+                <CheckBoxPreference
+                    android:key="pref_enable_mac_press_click"
+                    android:dependency="pref_enable_mac_touch_mode"
+                    android:defaultValue="true"
+                    android:summary="@string/summary_mac_press_click"
+                    android:title="@string/title_mac_press_click" />
+                <CheckBoxPreference
+                    android:key="pref_enable_mac_persistent_cursor"
+                    android:dependency="pref_enable_mac_touch_mode"
+                    android:defaultValue="true"
+                    android:summary="@string/summary_mac_persistent_cursor"
+                    android:title="@string/title_mac_persistent_cursor" />
+            </PreferenceCategory>
+            <PreferenceCategory
                 android:key="category_settings_input_mouse"
                 android:title="@string/settings_section_input_mouse"
                 android:layout="@layout/preference_category_material">

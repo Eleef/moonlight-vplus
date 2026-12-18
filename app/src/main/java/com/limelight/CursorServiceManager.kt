@@ -143,7 +143,7 @@ class CursorServiceManager(
         }
         reconcileCursorMode()
         updateRelativeCursorRenderers()
-        if (localModeActive) {
+        if (localModeActive || clientFallbackCursorActive) {
             postApplyCurrentCursor()
         }
     }
@@ -290,12 +290,16 @@ class CursorServiceManager(
 
     fun isServiceRunning(): Boolean = localModeActive
 
+    private fun isLocalCursorRequested(): Boolean {
+        return prefConfig.enableLocalCursorRendering || prefConfig.isMacPersistentCursorActive
+    }
+
     private fun shouldUseLocalMode(): Boolean {
         return CursorModePolicy.shouldUseLocalMode(
             nativePointerSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N,
             nativePointerEnabled = prefConfig.usesSystemMousePointer,
             touchpadEnabled = prefConfig.touchscreenTrackpad,
-            localCursorEnabled = prefConfig.enableLocalCursorRendering,
+            localCursorEnabled = isLocalCursorRequested(),
             hasCursorOverlay = cursorOverlay != null,
             externalDisplayActive = externalDisplayActive
         )
@@ -303,7 +307,7 @@ class CursorServiceManager(
 
     private fun shouldUseClientFallbackCursor(): Boolean {
         return prefConfig.touchscreenTrackpad &&
-            prefConfig.enableLocalCursorRendering &&
+            isLocalCursorRequested() &&
             cursorOverlay != null &&
             !externalDisplayActive &&
             !prefConfig.usesSystemMousePointer
@@ -317,7 +321,7 @@ class CursorServiceManager(
             localModeActive = localModeActive,
             nativePointerSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N,
             touchpadEnabled = prefConfig.touchscreenTrackpad,
-            localCursorEnabled = prefConfig.enableLocalCursorRendering,
+            localCursorEnabled = isLocalCursorRequested(),
             nativePointerEnabled = prefConfig.usesSystemMousePointer
         )
     }

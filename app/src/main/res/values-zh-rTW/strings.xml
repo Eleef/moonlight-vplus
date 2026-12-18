@@ -1330,4 +1330,20 @@
     <string name="absolute_mouse_lock_failed">滑鼠擷取失敗，已恢復系統指標。</string>
     <string name="game_menu_external_mouse_desktop_summary">開啟時滑鼠操作更跟手，玩遊戲轉視角時請關閉。快捷鍵切換：Ctrl+Alt+Shift+M</string>
     <string name="crown_store_card_author">作者：%1$s</string>
+    <string name="settings_section_input_mac_touch">Mac 觸控板最佳化</string>
+    <string name="title_mac_touch_mode">Mac 觸控板模式（總開關）</string>
+    <string name="summary_mac_touch_mode">統一控制 Mac 指標曲線、雙指慣性捲動、三指手勢、按壓點按與常駐游標；遊玩時可在選單一鍵關閉恢復原生 1:1 操控</string>
+    <string name="game_menu_mac_touch_mode">Mac 觸控板模式</string>
+    <string name="toast_mac_touch_mode_enabled">Mac 觸控板模式已開啟</string>
+    <string name="toast_mac_touch_mode_disabled">Mac 觸控板模式已關閉（原生 1:1 操控）</string>
+    <string name="title_mac_pointer_accel">Mac 指標速度曲線</string>
+    <string name="summary_mac_pointer_accel">降低慢速起步靈敏度便於精準點選，快速滑動平滑加速跨越全螢幕</string>
+    <string name="title_mac_inertial_scroll">Mac 雙指上下/左右慣性捲動</string>
+    <string name="summary_mac_inertial_scroll">支援雙指上下及左右捲動、單軸防誤觸鎖定與慣性阻尼滑行，輕觸即煞停</string>
+    <string name="title_mac_three_finger_gestures">Mac 三指觸控板手勢</string>
+    <string name="summary_mac_three_finger_gestures">三指上/下/左/右精準識別，觸發指揮中心、應用程式視窗與切換桌面（送出 ⌃+方向鍵）；建議在手機遊戲空間屏蔽系統三指截圖</string>
+    <string name="title_mac_press_click">Mac 觸控板按壓點按</string>
+    <string name="summary_mac_press_click">單指稍微用力按下去（或短按保持）帶震動回饋觸發左鍵按下，支援直接按壓點擊與按壓拖曳</string>
+    <string name="title_mac_persistent_cursor">Mac 常駐本地游標（防打字消失）</string>
+    <string name="summary_mac_persistent_cursor">在一般 Sunshine 主機上自動疊加 0 延遲同步本地游標，徹底解決 macOS 打字後視訊流遺失游標問題</string>
 </resources>

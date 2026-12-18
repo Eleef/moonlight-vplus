@@ -3,9 +3,11 @@ package com.limelight.binding.input.touch
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.View
 
 import com.limelight.Game
+import com.limelight.binding.input.touchpad.ScreenDs5PressureClickDetector
 import com.limelight.nvstream.NvConnection
 import com.limelight.nvstream.input.MouseButtonPacket
 import com.limelight.preferences.PreferenceConfiguration
@@ -36,6 +38,20 @@ class RelativeTouchContext(
     private var scrollSpeedPercent = 100
     private var gestureScrollSpeedPercent = 100
     private val scrollScaler = TouchpadScrollScaler()
+    private val scrollScalerX = TouchpadScrollScaler()
+    private enum class ScrollAxis { NONE, VERTICAL, HORIZONTAL }
+    private var scrollAxis = ScrollAxis.NONE
+    private var scrollAxisAccumX = 0.0
+    private var scrollAxisAccumY = 0.0
+    private var scrollVelX = 0.0
+    private var scrollVelY = 0.0
+    private var lastScrollEventTime = 0L
+    private var inertialActive = false
+    private var inertialLastFrameTime = 0L
+    private var inertialVelX = 0.0
+    private var inertialVelY = 0.0
+    private val pressClickDetector = ScreenDs5PressureClickDetector()
+    private var firmPressActive = false
     private var pointerCount = 0
     private var maxPointerCountInGesture = 0
 
@@ -119,6 +135,33 @@ class RelativeTouchContext(
     // 是否启用本地光标渲染
     private var enableLocalCursorRendering = true
 
+    private val inertialScrollRunnable = object : Runnable {
+        override fun run() {
+            if (!inertialActive) return
+            val now = SystemClock.uptimeMillis()
+            val dt = (now - inertialLastFrameTime).coerceIn(4L, 64L)
+            inertialLastFrameTime = now
+
+            val decay = Math.pow(INERTIAL_DECAY_PER_16MS, dt / 16.0)
+            inertialVelX *= decay
+            inertialVelY *= decay
+
+            val speed = Math.hypot(inertialVelX, inertialVelY)
+            if (speed < INERTIAL_STOP_VEL_UNITS_MS) {
+                stopInertialScroll()
+                return
+            }
+
+            if (Math.abs(inertialVelY) >= INERTIAL_AXIS_EPSILON) {
+                scrollScaler.sendWheelUnits(inertialVelY * dt, conn::sendMouseHighResScroll)
+            }
+            if (Math.abs(inertialVelX) >= INERTIAL_AXIS_EPSILON) {
+                scrollScalerX.sendWheelUnits(inertialVelX * dt, conn::sendMouseHighResHScroll)
+            }
+            handler.postDelayed(this, INERTIAL_FRAME_MS)
+        }
+    }
+
     private val dragTimerRunnable = Runnable {
         // Check if someone already set move
         if (confirmedMove) {
@@ -132,6 +175,9 @@ class RelativeTouchContext(
 
         // We haven't been cancelled before the timer expired so begin dragging
         confirmedDrag = true
+        if (prefConfig.isMacPressClickActive) {
+            targetView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        }
         val button = getMouseButtonIndex()
         if (button == MouseButtonPacket.BUTTON_LEFT) {
             sendDragButtonDown()
@@ -223,10 +269,16 @@ class RelativeTouchContext(
         remainderY = 0.0
 
         if (isNewFinger) {
-            scrollScaler.reset()
+            stopInertialScroll()
+            resetScrollGestureState()
             gestureScrollSpeedPercent = scrollSpeedPercent
             if (actionIndex == 0) {
-                MacCursorWakeHelper.wakeIfNeeded(conn, force = eventTime - lastTapUpTime > IDLE_WAKE_THRESHOLD_MS)
+                if (enableLocalCursorRendering) {
+                    localCursorRenderer?.show()
+                }
+                if (prefConfig.isMacPersistentCursorActive) {
+                    MacCursorWakeHelper.wakeIfNeeded(conn, force = eventTime - lastTapUpTime > IDLE_WAKE_THRESHOLD_MS)
+                }
             }
             // 新手势开始时，取消可能存在的未确认延迟单击
             cancelPendingSingleTap()
@@ -242,6 +294,8 @@ class RelativeTouchContext(
             confirmedMove = false
             confirmedScroll = false
             isDoubleClickDrag = false
+            firmPressActive = false
+            pressClickDetector.end()
             distanceMoved = 0.0
 
             isPotentialDoubleClick = false // 重置双击待定状态
@@ -283,8 +337,25 @@ class RelativeTouchContext(
 
     /** Completes the current gesture and delivers any queued click or drag sequence. */
     override fun touchUpEvent(eventX: Int, eventY: Int, eventTime: Long) {
-        scrollScaler.reset()
+        pressClickDetector.end()
+        val wasFirmPress = firmPressActive
+        firmPressActive = false
+        if (confirmedScroll && prefConfig.isMacInertialScrollActive) {
+            maybeStartInertialScroll(eventTime)
+        }
+        if (!inertialActive) {
+            scrollScaler.reset()
+            scrollScalerX.reset()
+        }
+        resetScrollGestureState()
         if (cancelled) {
+            return
+        }
+        if (wasFirmPress) {
+            cancelDragTimer()
+            finishLeftDragGesture()
+            confirmedDrag = false
+            lastTapUpTime = 0
             return
         }
 
@@ -395,15 +466,22 @@ class RelativeTouchContext(
                 lastMoveTime = eventTime
 
                 if (pointerCount == 2) {
-                    val scrollDeltaY = Math.round(Math.abs(rawDy) * yFactor * if (rawDy < 0) -1 else 1).toInt()
-                    if (confirmedScroll && scrollDeltaY != 0) {
-                        scrollScaler.send(scrollDeltaY, gestureScrollSpeedPercent, conn::sendMouseHighResScroll)
-                    }
-                    if (scrollDeltaY != 0) {
+                    if (prefConfig.isMacInertialScrollActive) {
+                        handleMacTwoFingerScroll(rawDx, rawDy, dtMs, eventTime)
+                        lastTouchX = eventX
                         lastTouchY = eventY
+                    } else {
+                        val scrollDeltaY = Math.round(Math.abs(rawDy) * yFactor * if (rawDy < 0) -1 else 1).toInt()
+                        if (confirmedScroll && scrollDeltaY != 0) {
+                            scrollScaler.send(scrollDeltaY, gestureScrollSpeedPercent, conn::sendMouseHighResScroll)
+                        }
+                        if (scrollDeltaY != 0) {
+                            lastTouchY = eventY
+                        }
+                        lastTouchX = eventX
                     }
-                    lastTouchX = eventX
                 } else {
+                    stopInertialScroll()
                     val gain = computeVelocityGain(rawDx, rawDy, dtMs)
                     val scaledX = rawDx * xFactor * gain + remainderX
                     val scaledY = rawDy * yFactor * gain + remainderY
@@ -437,7 +515,10 @@ class RelativeTouchContext(
 
     /** Cancels the active gesture while allowing confirmed synthetic clicks to finish. */
     override fun cancelTouch() {
-        scrollScaler.reset()
+        stopInertialScroll()
+        resetScrollGestureState()
+        pressClickDetector.end()
+        firmPressActive = false
         cancelled = true
 
         cancelDragTimer()
@@ -496,7 +577,8 @@ class RelativeTouchContext(
 
     private fun startDragTimer() {
         cancelDragTimer()
-        handler.postDelayed(dragTimerRunnable, DRAG_TIME_THRESHOLD.toLong())
+        val delay = if (prefConfig.isMacPressClickActive) MAC_DRAG_TIME_THRESHOLD else DRAG_TIME_THRESHOLD
+        handler.postDelayed(dragTimerRunnable, delay.toLong())
     }
 
     private fun cancelDragTimer() {
@@ -600,21 +682,137 @@ class RelativeTouchContext(
     /** Returns whether this context owns the primary left mouse button. */
     private fun buttonIndexIsLeft(): Boolean = getMouseButtonIndex() == MouseButtonPacket.BUTTON_LEFT
 
+    /**
+     * Updates trackpad-style firm-press ("click down") state for single-finger touch.
+     * Uses adaptive pressure + fingertip contact-area hysteresis with haptic feedback.
+     */
+    fun updateFirmPress(pressure: Float, size: Float, isDeepPress: Boolean, isInitialDown: Boolean) {
+        if (actionIndex != 0 || cancelled || isMouseMoveOnlyEnabled || !prefConfig.isMacPressClickActive) {
+            return
+        }
+        if (pointerCount != 1 || confirmedScroll) {
+            return
+        }
+        val transition = if (isInitialDown) {
+            pressClickDetector.begin(pressure, size, isDeepPress)
+        } else {
+            pressClickDetector.update(pressure, size, isDeepPress)
+        }
+        if (transition == true && !firmPressActive && !confirmedDrag && !isDoubleClickDrag) {
+            cancelPendingSingleTap()
+            cancelDragTimer()
+            cancelDoubleTapHoldTimer()
+            isPotentialDoubleClick = false
+            firmPressActive = true
+            confirmedDrag = true
+            targetView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            sendDragButtonDown()
+        } else if (transition == false && firmPressActive) {
+            firmPressActive = false
+            confirmedDrag = false
+            targetView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            finishLeftDragGesture()
+        }
+    }
+
+    private fun handleMacTwoFingerScroll(rawDx: Double, rawDy: Double, dtMs: Long, eventTime: Long) {
+        if (!confirmedScroll) return
+
+        scrollAxisAccumX += rawDx
+        scrollAxisAccumY += rawDy
+        if (scrollAxis == ScrollAxis.NONE) {
+            val absX = Math.abs(scrollAxisAccumX)
+            val absY = Math.abs(scrollAxisAccumY)
+            if (Math.hypot(absX, absY) < SCROLL_AXIS_LOCK_THRESHOLD_PX) {
+                return
+            }
+            scrollAxis = if (absX > absY * SCROLL_AXIS_DOMINANCE_RATIO) {
+                ScrollAxis.HORIZONTAL
+            } else {
+                ScrollAxis.VERTICAL
+            }
+        }
+
+        val speedPxPerMs = Math.hypot(rawDx, rawDy) / dtMs.toDouble()
+        val scrollNorm = ((speedPxPerMs - SCROLL_LOW_SPEED_PX_MS) / (SCROLL_HIGH_SPEED_PX_MS - SCROLL_LOW_SPEED_PX_MS))
+            .coerceIn(0.0, 1.0)
+        val scrollGain = SCROLL_MIN_GAIN + Math.pow(scrollNorm, 1.2) * (SCROLL_MAX_GAIN - SCROLL_MIN_GAIN)
+        val scalePercent = gestureScrollSpeedPercent.coerceIn(1, 500) / 100.0
+
+        if (scrollAxis == ScrollAxis.VERTICAL) {
+            val wheelUnitsY = rawDy * yFactor * 5.0 * scalePercent * scrollGain
+            if (wheelUnitsY != 0.0) {
+                scrollScaler.sendWheelUnits(wheelUnitsY, conn::sendMouseHighResScroll)
+                val instVelY = wheelUnitsY / dtMs.toDouble()
+                scrollVelY = scrollVelY * (1.0 - SCROLL_VEL_EMA_ALPHA) + instVelY * SCROLL_VEL_EMA_ALPHA
+                scrollVelX = 0.0
+                lastScrollEventTime = eventTime
+            }
+        } else {
+            val wheelUnitsX = -rawDx * xFactor * 5.0 * scalePercent * scrollGain
+            if (wheelUnitsX != 0.0) {
+                scrollScalerX.sendWheelUnits(wheelUnitsX, conn::sendMouseHighResHScroll)
+                val instVelX = wheelUnitsX / dtMs.toDouble()
+                scrollVelX = scrollVelX * (1.0 - SCROLL_VEL_EMA_ALPHA) + instVelX * SCROLL_VEL_EMA_ALPHA
+                scrollVelY = 0.0
+                lastScrollEventTime = eventTime
+            }
+        }
+    }
+
+    private fun maybeStartInertialScroll(eventTime: Long) {
+        if (eventTime - lastScrollEventTime > INERTIAL_RELEASE_FRESHNESS_MS) return
+        val speed = Math.hypot(scrollVelX, scrollVelY)
+        if (speed < INERTIAL_MIN_START_VEL_UNITS_MS) return
+
+        inertialVelX = scrollVelX.coerceIn(-INERTIAL_MAX_VEL_UNITS_MS, INERTIAL_MAX_VEL_UNITS_MS)
+        inertialVelY = scrollVelY.coerceIn(-INERTIAL_MAX_VEL_UNITS_MS, INERTIAL_MAX_VEL_UNITS_MS)
+        inertialLastFrameTime = SystemClock.uptimeMillis()
+        inertialActive = true
+        handler.removeCallbacks(inertialScrollRunnable)
+        handler.postDelayed(inertialScrollRunnable, INERTIAL_FRAME_MS)
+    }
+
+    private fun stopInertialScroll() {
+        if (!inertialActive) return
+        inertialActive = false
+        inertialVelX = 0.0
+        inertialVelY = 0.0
+        handler.removeCallbacks(inertialScrollRunnable)
+        scrollScaler.reset()
+        scrollScalerX.reset()
+    }
+
+    private fun resetScrollGestureState() {
+        scrollAxis = ScrollAxis.NONE
+        scrollAxisAccumX = 0.0
+        scrollAxisAccumY = 0.0
+        scrollVelX = 0.0
+        scrollVelY = 0.0
+        lastScrollEventTime = 0L
+    }
+
     /** Sends a drag movement using the same cursor mode as ordinary touch movement. */
     private fun computeVelocityGain(rawDx: Double, rawDy: Double, dtMs: Long): Double {
+        if (!prefConfig.isMacPointerAccelActive) {
+            return 1.0
+        }
         val speedPxPerMs = Math.hypot(rawDx, rawDy) / dtMs.toDouble()
         if (speedPxPerMs <= ACCEL_LOW_SPEED_PX_MS) {
             return ACCEL_MIN_GAIN
         }
         val normalized = ((speedPxPerMs - ACCEL_LOW_SPEED_PX_MS) / (ACCEL_HIGH_SPEED_PX_MS - ACCEL_LOW_SPEED_PX_MS))
             .coerceIn(0.0, 1.0)
-        return ACCEL_MIN_GAIN + Math.pow(normalized, 1.15) * (ACCEL_MAX_GAIN - ACCEL_MIN_GAIN)
+        return ACCEL_MIN_GAIN + Math.pow(normalized, 1.25) * (ACCEL_MAX_GAIN - ACCEL_MIN_GAIN)
     }
 
     private fun sendDragMove(deltaX: Int, deltaY: Int) {
-        MacCursorWakeHelper.wakeIfNeeded(conn)
+        if (prefConfig.isMacPersistentCursorActive) {
+            MacCursorWakeHelper.wakeIfNeeded(conn)
+        }
         val renderer = localCursorRenderer
         if (renderer != null && this.enableLocalCursorRendering) {
+            renderer.show()
             renderer.updateCursorPosition(deltaX.toFloat(), deltaY.toFloat())
             val absPos = renderer.getCursorAbsolutePosition()
             conn.sendMousePosition(
@@ -701,7 +899,14 @@ class RelativeTouchContext(
     override fun isCancelled(): Boolean = cancelled
 
     override fun setPointerCount(pointerCount: Int) {
-        if (this.pointerCount != pointerCount) scrollScaler.reset()
+        if (this.pointerCount == 2 && pointerCount < 2 && confirmedScroll && prefConfig.isMacInertialScrollActive) {
+            maybeStartInertialScroll(SystemClock.uptimeMillis())
+        }
+        if (this.pointerCount != pointerCount && !inertialActive) {
+            scrollScaler.reset()
+            scrollScalerX.reset()
+            resetScrollGestureState()
+        }
         this.pointerCount = pointerCount
 
         if (pointerCount > maxPointerCountInGesture) {
@@ -722,6 +927,7 @@ class RelativeTouchContext(
         private const val TAP_DISTANCE_THRESHOLD = 18
         private const val TAP_TIME_THRESHOLD = 250
         private const val DRAG_TIME_THRESHOLD = 650
+        private const val MAC_DRAG_TIME_THRESHOLD = 420
         private const val DRAG_START_THRESHOLD = 10
         //  定义双击后按住多久确认为拖拽
         private const val DOUBLE_TAP_HOLD_TO_DRAG_THRESHOLD = 200
@@ -729,10 +935,24 @@ class RelativeTouchContext(
         /** 定义双击时，两次点击位置的最大允许偏差 */
         private const val DOUBLE_TAP_MOVEMENT_THRESHOLD = 40
         private const val IDLE_WAKE_THRESHOLD_MS = 1500L
-        private const val ACCEL_LOW_SPEED_PX_MS = 0.35
-        private const val ACCEL_HIGH_SPEED_PX_MS = 3.0
-        private const val ACCEL_MIN_GAIN = 0.85
-        private const val ACCEL_MAX_GAIN = 2.6
+        private const val ACCEL_LOW_SPEED_PX_MS = 0.30
+        private const val ACCEL_HIGH_SPEED_PX_MS = 2.8
+        private const val ACCEL_MIN_GAIN = 0.45
+        private const val ACCEL_MAX_GAIN = 2.3
+        private const val SCROLL_AXIS_LOCK_THRESHOLD_PX = 10.0
+        private const val SCROLL_AXIS_DOMINANCE_RATIO = 1.35
+        private const val SCROLL_LOW_SPEED_PX_MS = 0.25
+        private const val SCROLL_HIGH_SPEED_PX_MS = 2.4
+        private const val SCROLL_MIN_GAIN = 1.0
+        private const val SCROLL_MAX_GAIN = 3.5
+        private const val SCROLL_VEL_EMA_ALPHA = 0.45
+        private const val INERTIAL_FRAME_MS = 16L
+        private const val INERTIAL_DECAY_PER_16MS = 0.92
+        private const val INERTIAL_RELEASE_FRESHNESS_MS = 90L
+        private const val INERTIAL_MIN_START_VEL_UNITS_MS = 0.45
+        private const val INERTIAL_STOP_VEL_UNITS_MS = 0.15
+        private const val INERTIAL_MAX_VEL_UNITS_MS = 40.0
+        private const val INERTIAL_AXIS_EPSILON = 0.01
 
     }
 }
