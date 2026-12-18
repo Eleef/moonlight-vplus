@@ -43,15 +43,18 @@ class CursorView : View {
         // === 加载本地 SVG 作为兜底 ===
         val vectorDrawable = ContextCompat.getDrawable(context, R.drawable.arrow)
         if (vectorDrawable != null) {
+            val sizePx = (DEFAULT_SIZE_DP * context.resources.displayMetrics.density)
+                .toInt()
+                .coerceIn(32, 72)
             // 将 VectorDrawable 转为 Bitmap
-            defaultCursorBitmap = Bitmap.createBitmap(DEFAULT_SIZE, DEFAULT_SIZE, Bitmap.Config.ARGB_8888)
+            defaultCursorBitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(defaultCursorBitmap!!)
-            vectorDrawable.setBounds(0, 0, DEFAULT_SIZE, DEFAULT_SIZE)
+            vectorDrawable.setBounds(0, 0, sizePx, sizePx)
             vectorDrawable.draw(canvas)
 
             // 设置默认热点 (箭头尖端: 6/24, 3/24)
-            defaultPivotX = DEFAULT_SIZE * (6f / 24f)
-            defaultPivotY = DEFAULT_SIZE * (3f / 24f)
+            defaultPivotX = sizePx * (6f / 24f)
+            defaultPivotY = sizePx * (3f / 24f)
         }
     }
 
@@ -127,7 +130,7 @@ class CursorView : View {
     }
 
     companion object {
-        // 默认光标大小 (像素)
-        private const val DEFAULT_SIZE = 24
+        // 默认光标大小 (dp)
+        private const val DEFAULT_SIZE_DP = 24f
     }
 }

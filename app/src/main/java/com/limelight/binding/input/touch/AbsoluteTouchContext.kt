@@ -82,6 +82,7 @@ class AbsoluteTouchContext(
             ) {
                 updatePosition(eventX, eventY)
             }
+            MacCursorWakeHelper.wakeIfNeeded(conn, force = eventTime - lastTouchUpTime > IDLE_WAKE_THRESHOLD_MS)
             startTapDownTimer()
             startLongPressTimer()
         }
@@ -194,6 +195,7 @@ class AbsoluteTouchContext(
             ) {
                 tapConfirmed()
                 updatePosition(eventX, eventY)
+                MacCursorWakeHelper.wakeIfNeeded(conn)
             }
         } else if (actionIndex == 1) {
             if (distanceExceeds(
@@ -249,5 +251,6 @@ class AbsoluteTouchContext(
         private const val CLICK_HOLD_MS = 35L
         private const val TWO_FINGER_TAP_TIME_THRESHOLD = 220
         private const val TWO_FINGER_TAP_DISTANCE_THRESHOLD = 20
+        private const val IDLE_WAKE_THRESHOLD_MS = 1500L
     }
 }

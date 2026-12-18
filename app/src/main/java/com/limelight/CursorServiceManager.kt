@@ -70,6 +70,8 @@ class CursorServiceManager(
     @Volatile
     private var localModeActive = false
     @Volatile
+    private var clientFallbackCursorActive = false
+    @Volatile
     private var destroyed = false
     @Volatile
     private var touchCursorVisible = false
@@ -269,6 +271,7 @@ class CursorServiceManager(
 
         connected = false
         localModeActive = false
+        clientFallbackCursorActive = false
         touchCursorVisible = false
         sessionGeneration.incrementAndGet()
         cancelCursorUpdateTimeout()
@@ -298,7 +301,18 @@ class CursorServiceManager(
         )
     }
 
+    private fun shouldUseClientFallbackCursor(): Boolean {
+        return prefConfig.touchscreenTrackpad &&
+            prefConfig.enableLocalCursorRendering &&
+            cursorOverlay != null &&
+            !externalDisplayActive &&
+            !prefConfig.usesSystemMousePointer
+    }
+
     private fun shouldRenderOverlay(): Boolean {
+        if (clientFallbackCursorActive && shouldUseClientFallbackCursor()) {
+            return true
+        }
         return CursorModePolicy.shouldRenderTouchpadOverlay(
             localModeActive = localModeActive,
             nativePointerSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N,
@@ -312,7 +326,7 @@ class CursorServiceManager(
         if (!connected || destroyed) return
 
         val shouldUseLocal = shouldUseLocalMode()
-        if (shouldUseLocal == localModeActive) return
+        if (shouldUseLocal == localModeActive && !(clientFallbackCursorActive && !shouldUseClientFallbackCursor())) return
 
         if (!shouldUseLocal) {
             cancelCursorUpdateTimeout()
@@ -320,6 +334,7 @@ class CursorServiceManager(
                 MoonBridge.setCursorMode(MoonBridge.LI_CURSOR_MODE_VIDEO)
             }
             localModeActive = false
+            clientFallbackCursorActive = false
             touchCursorVisible = false
             hostCursorVisible = false
             updateRelativeCursorRenderers()
@@ -329,12 +344,27 @@ class CursorServiceManager(
 
         val featureFlags = MoonBridge.getHostFeatureFlags()
         if (featureFlags and MoonBridge.LI_FF_CURSOR_SHAPE == 0) {
-            logUnsupportedHostOnce("feature flag unavailable")
             localModeActive = false
-            updateRelativeCursorRenderers()
-            restoreDefaultCursor()
+            if (shouldUseClientFallbackCursor()) {
+                clientFallbackCursorActive = true
+                updateRelativeCursorRenderers()
+                uiCallback.runOnUi {
+                    if (uiCallback.isActivityAlive() && !destroyed) {
+                        cursorOverlay?.resetToDefault()
+                        cursorOverlay?.setHostCursorVisible(true)
+                        cursorOverlay?.show()
+                    }
+                }
+                LimeLog.info("Cursor: enabled client fallback local cursor for standard host")
+            } else {
+                clientFallbackCursorActive = false
+                logUnsupportedHostOnce("feature flag unavailable")
+                updateRelativeCursorRenderers()
+                restoreDefaultCursor()
+            }
             return
         }
+        clientFallbackCursorActive = false
 
         val result = MoonBridge.setCursorMode(MoonBridge.LI_CURSOR_MODE_LOCAL)
         if (result == MoonBridge.LI_CURSOR_MODE_OK) {
@@ -422,6 +452,12 @@ class CursorServiceManager(
     }
 
     private fun applyCurrentCursorOnUiThread() {
+        if (clientFallbackCursorActive && shouldUseClientFallbackCursor()) {
+            cursorOverlay?.resetToDefault()
+            cursorOverlay?.setHostCursorVisible(true)
+            cursorOverlay?.show()
+            return
+        }
         if (!localModeActive) {
             restoreDefaultCursor()
             return

@@ -32,6 +32,7 @@ import org.json.JSONObject
 
 import com.limelight.LimeLog
 import com.limelight.R
+import com.limelight.binding.input.touch.MacCursorWakeHelper
 import com.limelight.nvstream.av.audio.AudioRenderer
 import com.limelight.nvstream.av.video.VideoDecoderRenderer
 import com.limelight.nvstream.http.ComputerDetails
@@ -713,6 +714,7 @@ open class NvConnection(
 
     fun sendKeyboardInput(keyMap: Short, keyDirection: Byte, modifier: Byte, flags: Byte) {
         if (!isMonkey) {
+            MacCursorWakeHelper.notifyKeyboardInput()
             MoonBridge.sendKeyboardInput(keyMap, keyDirection, modifier, flags)
         }
     }
@@ -838,6 +840,7 @@ open class NvConnection(
 
     fun sendUtf8Text(text: String) {
         if (!isMonkey) {
+            MacCursorWakeHelper.notifyKeyboardInput()
             MoonBridge.sendUtf8Text(text)
         }
     }

@@ -48,7 +48,7 @@ class LocalCursorRenderer(
     }
 
     fun show() {
-        uiHandler.post {
+        runOnMain {
             cursorView?.let {
                 it.show()
                 it.updateCursorPosition(cursorX, cursorY)
@@ -57,18 +57,26 @@ class LocalCursorRenderer(
     }
 
     fun hide() {
-        uiHandler.post { cursorView?.hide() }
+        runOnMain { cursorView?.hide() }
     }
 
     fun destroy() {
         val view = cursorView
         cursorView = null
-        uiHandler.post { view?.hide() }
+        runOnMain { view?.hide() }
     }
 
     fun getCursorAbsolutePosition(): FloatArray = floatArrayOf(cursorX, cursorY)
 
     private fun postPosition() {
-        uiHandler.post { cursorView?.updateCursorPosition(cursorX, cursorY) }
+        runOnMain { cursorView?.updateCursorPosition(cursorX, cursorY) }
+    }
+
+    private inline fun runOnMain(crossinline block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            uiHandler.post { block() }
+        }
     }
 }

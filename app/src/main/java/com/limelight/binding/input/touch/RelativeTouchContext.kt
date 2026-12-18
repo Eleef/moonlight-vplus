@@ -27,6 +27,9 @@ class RelativeTouchContext(
     private var confirmedDrag = false
     private var confirmedScroll = false
     private var distanceMoved = 0.0
+    private var remainderX = 0.0
+    private var remainderY = 0.0
+    private var lastMoveTime: Long = 0
     private var xFactor = 0.6
     private var yFactor = 0.6
     private var sense = 1.0
@@ -215,10 +218,16 @@ class RelativeTouchContext(
         lastTouchX = eventX
         originalTouchY = eventY
         lastTouchY = eventY
+        lastMoveTime = eventTime
+        remainderX = 0.0
+        remainderY = 0.0
 
         if (isNewFinger) {
             scrollScaler.reset()
             gestureScrollSpeedPercent = scrollSpeedPercent
+            if (actionIndex == 0) {
+                MacCursorWakeHelper.wakeIfNeeded(conn, force = eventTime - lastTapUpTime > IDLE_WAKE_THRESHOLD_MS)
+            }
             // 新手势开始时，取消可能存在的未确认延迟单击
             cancelPendingSingleTap()
             //  新手势开始，丢弃上一手势尚未发出的排队拖拽按下
@@ -380,35 +389,42 @@ class RelativeTouchContext(
             checkForConfirmedScroll()
 
             if (actionIndex == 0) {
-                var deltaX = eventX - lastTouchX
-                var deltaY = eventY - lastTouchY
-                deltaX = Math.round(Math.abs(deltaX) * xFactor * if (eventX < lastTouchX) -1 else 1).toInt()
-                deltaY = Math.round(Math.abs(deltaY) * yFactor * if (eventY < lastTouchY) -1 else 1).toInt()
+                val rawDx = (eventX - lastTouchX).toDouble()
+                val rawDy = (eventY - lastTouchY).toDouble()
+                val dtMs = (eventTime - lastMoveTime).coerceIn(4L, 64L)
+                lastMoveTime = eventTime
 
                 if (pointerCount == 2) {
-                    if (confirmedScroll) {
-                        scrollScaler.send(deltaY, gestureScrollSpeedPercent, conn::sendMouseHighResScroll)
+                    val scrollDeltaY = Math.round(Math.abs(rawDy) * yFactor * if (rawDy < 0) -1 else 1).toInt()
+                    if (confirmedScroll && scrollDeltaY != 0) {
+                        scrollScaler.send(scrollDeltaY, gestureScrollSpeedPercent, conn::sendMouseHighResScroll)
                     }
-                } else if (confirmedMove || isDoubleClickDrag || confirmedDrag) {
-                    if (isDoubleClickDrag || (confirmedDrag && buttonIndexIsLeft())) {
-                        if (dragButtonDownQueued) {
-                            queuedDragMoves.add(QueuedDragMove(deltaX, deltaY))
+                    if (scrollDeltaY != 0) {
+                        lastTouchY = eventY
+                    }
+                    lastTouchX = eventX
+                } else {
+                    val gain = computeVelocityGain(rawDx, rawDy, dtMs)
+                    val scaledX = rawDx * xFactor * gain + remainderX
+                    val scaledY = rawDy * yFactor * gain + remainderY
+                    val deltaX = scaledX.toInt()
+                    val deltaY = scaledY.toInt()
+                    remainderX = scaledX - deltaX
+                    remainderY = scaledY - deltaY
+                    lastTouchX = eventX
+                    lastTouchY = eventY
+
+                    if ((deltaX != 0 || deltaY != 0) && (confirmedMove || isDoubleClickDrag || confirmedDrag)) {
+                        if (isDoubleClickDrag || (confirmedDrag && buttonIndexIsLeft())) {
+                            if (dragButtonDownQueued) {
+                                queuedDragMoves.add(QueuedDragMove(deltaX, deltaY))
+                            } else {
+                                sendDragMove(deltaX, deltaY)
+                            }
                         } else {
                             sendDragMove(deltaX, deltaY)
                         }
-                    } else {
-                        sendDragMove(deltaX, deltaY)
                     }
-                }
-
-                // If the scaling factor ended up rounding deltas to zero, wait until they are
-                // non-zero to update lastTouch that way devices that report small touch events often
-                // will work correctly
-                if (deltaX != 0) {
-                    lastTouchX = eventX
-                }
-                if (deltaY != 0) {
-                    lastTouchY = eventY
                 }
             } else {
                 lastTouchX = eventX
@@ -585,7 +601,18 @@ class RelativeTouchContext(
     private fun buttonIndexIsLeft(): Boolean = getMouseButtonIndex() == MouseButtonPacket.BUTTON_LEFT
 
     /** Sends a drag movement using the same cursor mode as ordinary touch movement. */
+    private fun computeVelocityGain(rawDx: Double, rawDy: Double, dtMs: Long): Double {
+        val speedPxPerMs = Math.hypot(rawDx, rawDy) / dtMs.toDouble()
+        if (speedPxPerMs <= ACCEL_LOW_SPEED_PX_MS) {
+            return ACCEL_MIN_GAIN
+        }
+        val normalized = ((speedPxPerMs - ACCEL_LOW_SPEED_PX_MS) / (ACCEL_HIGH_SPEED_PX_MS - ACCEL_LOW_SPEED_PX_MS))
+            .coerceIn(0.0, 1.0)
+        return ACCEL_MIN_GAIN + Math.pow(normalized, 1.15) * (ACCEL_MAX_GAIN - ACCEL_MIN_GAIN)
+    }
+
     private fun sendDragMove(deltaX: Int, deltaY: Int) {
+        MacCursorWakeHelper.wakeIfNeeded(conn)
         val renderer = localCursorRenderer
         if (renderer != null && this.enableLocalCursorRendering) {
             renderer.updateCursorPosition(deltaX.toFloat(), deltaY.toFloat())
@@ -701,6 +728,11 @@ class RelativeTouchContext(
         private const val SYNTHETIC_CLICK_HOLD_MS = 35L
         /** 定义双击时，两次点击位置的最大允许偏差 */
         private const val DOUBLE_TAP_MOVEMENT_THRESHOLD = 40
+        private const val IDLE_WAKE_THRESHOLD_MS = 1500L
+        private const val ACCEL_LOW_SPEED_PX_MS = 0.35
+        private const val ACCEL_HIGH_SPEED_PX_MS = 3.0
+        private const val ACCEL_MIN_GAIN = 0.85
+        private const val ACCEL_MAX_GAIN = 2.6
 
     }
 }
