@@ -1,0 +1,133 @@
+name: Publish Mac Debug Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Android CI run ID to publish (empty = latest successful run)'
+        required: false
+        type: string
+      tag:
+        description: 'Release tag (do NOT start with v, e.g. mac4-v12.18.18)'
+        required: false
+        type: string
+      title:
+        description: 'Release title'
+        required: false
+        type: string
+      notes:
+        description: 'Release notes'
+        required: false
+        type: string
+  workflow_run:
+    workflows: ['Android CI']
+    types: [completed]
+    branches: [master]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    name: Publish Debug APK Release
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Resolve target CI run and download Debug APK
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RUN_ID: ${{ github.event.inputs.run_id }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          RUN_ID="${WORKFLOW_RUN_ID:-$INPUT_RUN_ID}"
+          if [[ -z "$RUN_ID" ]]; then
+            RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-ci.yml/runs?branch=master&status=completed&per_page=10" \
+              --jq '.workflow_runs[] | select(.conclusion == "success") | .id' | head -n 1)
+          fi
+          if [[ -z "$RUN_ID" ]]; then
+            echo "::error::No successful Android CI run found."
+            exit 1
+          fi
+
+          HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.head_sha')
+          echo "Using Android CI run $RUN_ID (commit $HEAD_SHA)"
+
+          OUT_DIR="$RUNNER_TEMP/debug-apk"
+          rm -rf "$OUT_DIR"
+          mkdir -p "$OUT_DIR"
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n app-nonroot-debug-apk -D "$OUT_DIR"
+
+          APK_PATH=$(find "$OUT_DIR" -maxdepth 2 -type f -name '*.apk' | head -n 1)
+          if [[ -z "$APK_PATH" ]]; then
+            echo "::error::No APK found in app-nonroot-debug-apk artifact."
+            exit 1
+          fi
+
+          # Extract versionName and versionNameSuffix from app/build.gradle at HEAD_SHA
+          GRADLE_CONTENT=$(gh api "repos/$GITHUB_REPOSITORY/contents/app/build.gradle?ref=$HEAD_SHA" \
+            -H "Accept: application/vnd.github.raw+json")
+          BASE_VER=$(printf '%s\n' "$GRADLE_CONTENT" | sed -nE 's/^[[:space:]]*versionName[[:space:]]+"([^"]+)".*/\1/p' | head -n 1)
+          SUFFIX=$(printf '%s\n' "$GRADLE_CONTENT" | sed -nE 's/^[[:space:]]*versionNameSuffix[[:space:]]+"([^"]+)".*/\1/p' | head -n 1)
+          BASE_VER="${BASE_VER:-unknown}"
+          CLEAN_SUFFIX="${SUFFIX#+}"
+          CLEAN_SUFFIX="${CLEAN_SUFFIX:-mac}"
+
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "base_ver=$BASE_VER" >> "$GITHUB_OUTPUT"
+          echo "suffix=$SUFFIX" >> "$GITHUB_OUTPUT"
+          echo "clean_suffix=$CLEAN_SUFFIX" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.resolve.outputs.run_id }}
+          HEAD_SHA: ${{ steps.resolve.outputs.head_sha }}
+          APK_PATH: ${{ steps.resolve.outputs.apk_path }}
+          BASE_VER: ${{ steps.resolve.outputs.base_ver }}
+          SUFFIX: ${{ steps.resolve.outputs.suffix }}
+          CLEAN_SUFFIX: ${{ steps.resolve.outputs.clean_suffix }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          INPUT_TITLE: ${{ github.event.inputs.title }}
+          INPUT_NOTES: ${{ github.event.inputs.notes }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-${CLEAN_SUFFIX}-v${BASE_VER}}"
+          if [[ "$TAG" == v* ]]; then
+            echo "::error::Tag '$TAG' must not start with 'v' to avoid triggering upstream signed release workflow."
+            exit 1
+          fi
+
+          FULL_VER="v${BASE_VER}${SUFFIX}"
+          TITLE="${INPUT_TITLE:-Moonlight V+ ${FULL_VER} (Debug)}"
+          ASSET_NAME="moonlight-vplus-v${BASE_VER}-${CLEAN_SUFFIX}-debug.apk"
+          STAGED_APK="$RUNNER_TEMP/$ASSET_NAME"
+          cp "$APK_PATH" "$STAGED_APK"
+
+          if [[ -n "$INPUT_NOTES" ]]; then
+            NOTES="$INPUT_NOTES"
+          else
+            COMMIT_MSG=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" --jq '.commit.message')
+            NOTES=$(printf '基于 Moonlight V+ v%s 的 macOS 串流定制版（Debug 签名，可直接覆盖安装旧版定制包，保留已有配对与设置）。\n\n- 版本号：`%s`\n- 提交：`%s`\n- 来源 CI：https://github.com/%s/actions/runs/%s\n\n### 提交说明\n```\n%s\n```' \
+              "$BASE_VER" "$FULL_VER" "${HEAD_SHA:0:8}" "$GITHUB_REPOSITORY" "$RUN_ID" "$COMMIT_MSG")
+          fi
+
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; uploading updated APK..."
+            gh release upload "$TAG" "$STAGED_APK" --clobber -R "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES"
+          else
+            echo "Creating release $TAG..."
+            gh release create "$TAG" "$STAGED_APK" \
+              -R "$GITHUB_REPOSITORY" \
+              --target "$HEAD_SHA" \
+              --title "$TITLE" \
+              --notes "$NOTES"
+          fi
