@@ -3483,7 +3483,6 @@ class ConfigurationSyncManager(private val context: Context) {
             "pref_enable_mac_inertial_scroll",
             "pref_enable_mac_three_finger_gestures",
             "pref_enable_mac_press_click",
-            "pref_enable_mac_persistent_cursor",
             "seekbar_hardware_touchpad_pointer_speed",
             "seekbar_audio_vibration_strength",
             "seekbar_bitrate_kbps",

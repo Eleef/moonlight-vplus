@@ -84,7 +84,7 @@ class AbsoluteTouchContext(
             ) {
                 updatePosition(eventX, eventY)
             }
-            if (prefConfig?.isMacPersistentCursorActive != false) {
+            if (prefConfig?.enableMacTouchMode != false || prefConfig?.enableLocalCursorRendering == true) {
                 MacCursorWakeHelper.wakeIfNeeded(conn, force = eventTime - lastTouchUpTime > IDLE_WAKE_THRESHOLD_MS)
             }
             startTapDownTimer()
@@ -199,7 +199,7 @@ class AbsoluteTouchContext(
             ) {
                 tapConfirmed()
                 updatePosition(eventX, eventY)
-                if (prefConfig?.isMacPersistentCursorActive != false) {
+                if (prefConfig?.enableMacTouchMode != false || prefConfig?.enableLocalCursorRendering == true) {
                     MacCursorWakeHelper.wakeIfNeeded(conn)
                 }
             }

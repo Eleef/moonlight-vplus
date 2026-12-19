@@ -239,6 +239,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix ".vplus_debug"
+            versionNameSuffix "+mac4"
             resValue "string", "app_label", audioHapticsAppLabel
             resValue "string", "app_label_root", audioHapticsAppLabel
 

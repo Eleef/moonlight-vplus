@@ -276,7 +276,7 @@ class RelativeTouchContext(
                 if (enableLocalCursorRendering) {
                     localCursorRenderer?.show()
                 }
-                if (prefConfig.isMacPersistentCursorActive) {
+                if (prefConfig.enableMacTouchMode || prefConfig.enableLocalCursorRendering) {
                     MacCursorWakeHelper.wakeIfNeeded(conn, force = eventTime - lastTapUpTime > IDLE_WAKE_THRESHOLD_MS)
                 }
             }
@@ -807,7 +807,7 @@ class RelativeTouchContext(
     }
 
     private fun sendDragMove(deltaX: Int, deltaY: Int) {
-        if (prefConfig.isMacPersistentCursorActive) {
+        if (prefConfig.enableMacTouchMode || prefConfig.enableLocalCursorRendering) {
             MacCursorWakeHelper.wakeIfNeeded(conn)
         }
         val renderer = localCursorRenderer

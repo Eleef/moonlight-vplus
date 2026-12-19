@@ -2293,4 +2293,18 @@
     <string name="game_menu_enable_three_finger_pan_zoom">Перемещение и масштабирование тремя пальцами</string>
     <string name="toast_three_finger_pan_zoom_disabled">Перемещение/масштабирование тремя пальцами отключено</string>
     <string name="toast_three_finger_pan_zoom_enabled">Перемещение/масштабирование тремя пальцами включено</string>
+    <string name="settings_section_input_mac_touch">Оптимизация трекпада Mac</string>
+    <string name="title_mac_touch_mode">Режим трекпада Mac</string>
+    <string name="summary_mac_touch_mode">Общий переключатель кривой скорости курсора Mac, инерционной прокрутки, жестов тремя пальцами и нажатия с усилием. Отключите для обычного ввода 1:1 в играх.</string>
+    <string name="game_menu_mac_touch_mode">Режим трекпада Mac</string>
+    <string name="toast_mac_touch_mode_enabled">Режим трекпада Mac включён</string>
+    <string name="toast_mac_touch_mode_disabled">Режим трекпада Mac отключён (обычный ввод 1:1)</string>
+    <string name="title_mac_pointer_accel">Кривая скорости курсора Mac</string>
+    <string name="summary_mac_pointer_accel">Более точное перемещение при медленном движении и плавное ускорение при быстрых свайпах.</string>
+    <string name="title_mac_inertial_scroll">Инерционная и горизонтальная прокрутка Mac</string>
+    <string name="summary_mac_inertial_scroll">Вертикальная и горизонтальная прокрутка двумя пальцами с фиксацией оси и плавной инерцией.</string>
+    <string name="title_mac_three_finger_gestures">Жесты тремя пальцами Mac</string>
+    <string name="summary_mac_three_finger_gestures">Свайпы тремя пальцами вверх/вниз/влево/вправо для Mission Control, App Exposé и переключения рабочих столов (отправляет Control+Стрелка).</string>
+    <string name="title_mac_press_click">Нажатие с усилием трекпада Mac</string>
+    <string name="summary_mac_press_click">Нажмите с усилием (или слегка удерживайте) с тактильным откликом для клика и перетаскивания, как на трекпаде MacBook.</string>
 </resources>

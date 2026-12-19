@@ -2946,6 +2946,12 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
     override fun stageFailed(stage: String, portFlags: Int, errorCode: Int) {
         runOnUiThread {
             if (!streamSession.hasAttemptedConnection || destroying || isFinishing) return@runOnUiThread
+            if (!streamInForeground && streamSession.shouldKeepAliveForBackgroundStop(isFinishing, isResumeStreamEnabled)) {
+                LimeLog.info("Stage '$stage' failed while in background; deferring reconnect until foreground resume")
+                stopConnection(StreamStopReason.BACKGROUND_RESUME)
+                showKeepAliveNotification()
+                return@runOnUiThread
+            }
             val connection = conn ?: return@runOnUiThread
             stopConnection(StreamStopReason.CONNECTION_TERMINATED)
             Thread { connectionCallbackHandler.stageFailed(stage, portFlags, errorCode, connection) }.start()
@@ -2957,6 +2963,16 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
         runOnUiThread {
             if (destroying || isFinishing || !streamSession.hasAttemptedConnection || isChangingResolution ||
                 resolutionSwitchController.connectionTerminated(errorCode)) return@runOnUiThread
+            if (!streamInForeground && streamSession.shouldKeepAliveForBackgroundStop(isFinishing, isResumeStreamEnabled)) {
+                LimeLog.info("Connection terminated in background (error=$errorCode); deferring reconnect until foreground resume")
+                stopConnection(StreamStopReason.BACKGROUND_RESUME)
+                showKeepAliveNotification()
+                if (::remoteImeController.isInitialized) {
+                    remoteImeController.resetSession()
+                }
+                usbForwarding?.stopForeground()
+                return@runOnUiThread
+            }
             val connection = conn ?: return@runOnUiThread
             stopConnection(StreamStopReason.CONNECTION_TERMINATED)
             if (::remoteImeController.isInitialized) {
@@ -4667,6 +4683,9 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
         set(value) {
             prefConfig.enableCrownFeatures = value
             prefConfig.onscreenKeyboard = value
+            defaultPreferences().edit {
+                putBoolean(PreferenceConfiguration.ONSCREEN_KEYBOARD_PREF_STRING, value)
+            }
             if (value) {
                 initializeControllerManager()
                 controllerManager?.show()

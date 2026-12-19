@@ -862,12 +862,6 @@
                     android:defaultValue="true"
                     android:summary="@string/summary_mac_press_click"
                     android:title="@string/title_mac_press_click" />
-                <CheckBoxPreference
-                    android:key="pref_enable_mac_persistent_cursor"
-                    android:dependency="pref_enable_mac_touch_mode"
-                    android:defaultValue="true"
-                    android:summary="@string/summary_mac_persistent_cursor"
-                    android:title="@string/title_mac_persistent_cursor" />
             </PreferenceCategory>
             <PreferenceCategory
                 android:key="category_settings_input_mouse"

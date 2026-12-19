@@ -1684,7 +1684,7 @@
     <string name="toast_local_cursor_disabled">低延迟本地光标已关闭</string>
     <string name="settings_section_input_mac_touch">Mac 触控板优化</string>
     <string name="title_mac_touch_mode">Mac 触控板模式（总开关）</string>
-    <string name="summary_mac_touch_mode">统一控制 Mac 指针曲线、双指惯性滚动、三指手势、按压点按与常驻光标；玩游戏时可在菜单一键关闭恢复原生 1:1 操控</string>
+    <string name="summary_mac_touch_mode">统一控制 Mac 指针曲线、双指惯性滚动、三指手势与按压点按；玩游戏时可在菜单一键关闭恢复原生 1:1 操控</string>
     <string name="game_menu_mac_touch_mode">Mac 触控板模式</string>
     <string name="toast_mac_touch_mode_enabled">Mac 触控板模式已开启</string>
     <string name="toast_mac_touch_mode_disabled">Mac 触控板模式已关闭（原生 1:1 操控）</string>
@@ -1696,8 +1696,6 @@
     <string name="summary_mac_three_finger_gestures">三指上/下/左/右精准识别，触发调度中心、应用窗口与切换桌面（发 ⌃+方向键）；建议在手机游戏空间屏蔽系统三指截屏</string>
     <string name="title_mac_press_click">Mac 触控板按压点按</string>
     <string name="summary_mac_press_click">单指稍微用力按下去（或短按保持）带震动反馈触发左键按下，支持直接按压点击与按压拖拽</string>
-    <string name="title_mac_persistent_cursor">Mac 常驻本地光标（防打字消失）</string>
-    <string name="summary_mac_persistent_cursor">在普通 Sunshine 主机上自动叠加 0 延迟同步本地光标，彻底解决 macOS 打字后视频流丢光标问题</string>
     <string name="toast_crown_not_enabled">王冠未启用</string>
     <string name="game_menu_toggle_touch">触控输入</string>
     <string name="ds5_touchpad_active_title">DS5 触控板已激活</string>

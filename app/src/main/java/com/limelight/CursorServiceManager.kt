@@ -291,7 +291,7 @@ class CursorServiceManager(
     fun isServiceRunning(): Boolean = localModeActive
 
     private fun isLocalCursorRequested(): Boolean {
-        return prefConfig.enableLocalCursorRendering || prefConfig.isMacPersistentCursorActive
+        return prefConfig.enableLocalCursorRendering
     }
 
     private fun shouldUseLocalMode(): Boolean {

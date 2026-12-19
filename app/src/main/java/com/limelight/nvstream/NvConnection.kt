@@ -576,12 +576,34 @@ open class NvConnection(
             if (stopped) return@Runnable
 
             try {
-                if (!timeConnectionStep("app negotiation") { startApp() }) {
+                var started = false
+                var attempt = 0
+                while (true) {
+                    if (stopped) return@Runnable
+                    try {
+                        started = timeConnectionStep("app negotiation") { startApp() }
+                        break
+                    } catch (e: IOException) {
+                        if (stopped) return@Runnable
+                        if (attempt >= START_APP_RETRY_DELAYS_MS.size) {
+                            throw e
+                        }
+                        val delayMs = START_APP_RETRY_DELAYS_MS[attempt]
+                        attempt++
+                        LimeLog.warning(
+                            "App negotiation IOException (attempt $attempt/${START_APP_RETRY_DELAYS_MS.size + 1}): " +
+                                "${e.message}; retrying in ${delayMs}ms"
+                        )
+                        Thread.sleep(delayMs)
+                    }
+                }
+                if (!started) {
                     context.connListener.stageFailed(appName, 0, 0)
                     return@Runnable
                 }
                 context.connListener.stageComplete(appName)
             } catch (e: HostHttpResponseException) {
+                if (stopped) return@Runnable
                 e.printStackTrace()
                 val hostMessage = when (e.getSunshineErrorCode()) {
                     "VDD_NOT_SUPPORTED" ->
@@ -594,16 +616,19 @@ open class NvConnection(
                 context.connListener.stageFailed(appName, 0, e.getErrorCode())
                 return@Runnable
             } catch (e: XmlPullParserException) {
+                if (stopped) return@Runnable
                 e.printStackTrace()
                 context.connListener.displayMessage(e.message ?: "")
                 context.connListener.stageFailed(appName, MoonBridge.ML_PORT_FLAG_TCP_47984 or MoonBridge.ML_PORT_FLAG_TCP_47989, 0)
                 return@Runnable
             } catch (e: IOException) {
+                if (stopped) return@Runnable
                 e.printStackTrace()
                 context.connListener.displayMessage(e.message ?: "")
                 context.connListener.stageFailed(appName, MoonBridge.ML_PORT_FLAG_TCP_47984 or MoonBridge.ML_PORT_FLAG_TCP_47989, 0)
                 return@Runnable
             } catch (e: InterruptedException) {
+                if (stopped) return@Runnable
                 context.connListener.displayMessage(appContext.getString(R.string.connection_interrupted))
                 context.connListener.stageFailed(appName, 0, 0)
                 return@Runnable
@@ -1036,6 +1061,7 @@ open class NvConnection(
 
     companion object {
         private const val HOST_APP_RECOVERY_QUIT_TIMEOUT_MS = 10_000L
+        private val START_APP_RETRY_DELAYS_MS = longArrayOf(600L, 1000L, 1500L)
         private val connectionAllowed = Semaphore(1)
 
         fun findExternalAddressForMdns(stunHostname: String, stunPort: Int): String {
