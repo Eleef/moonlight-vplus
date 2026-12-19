@@ -69,6 +69,11 @@ internal class KeyboardKeyView(context: Context) : View(context) {
                 2 -> R.drawable.keyboard_modifier_locked_selector
                 else -> R.drawable.keyboard_modifier_refined_selector
             }
+            current.kind == KeyKind.SPECIAL && modifierState != 0 -> when (modifierState) {
+                1 -> R.drawable.keyboard_modifier_single_selector
+                2 -> R.drawable.keyboard_modifier_locked_selector
+                else -> R.drawable.keyboard_key_refined_selector
+            }
             else -> R.drawable.keyboard_key_refined_selector
         }
         setBackgroundResource(res)
@@ -78,7 +83,7 @@ internal class KeyboardKeyView(context: Context) : View(context) {
     private fun textColor(current: KeySpec): Int = when {
         current.kind == KeyKind.MODIFIER -> secondaryTextColor()
         current.kind == KeyKind.ACCENT -> accentColor
-        current.kind == KeyKind.SPECIAL -> secondaryColor
+        current.kind == KeyKind.SPECIAL -> if (modifierState != 0) secondaryTextColor() else secondaryColor
         current.kind == KeyKind.SPACE -> secondaryColor
         else -> primaryColor
     }

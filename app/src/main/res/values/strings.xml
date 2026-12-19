@@ -1673,6 +1673,10 @@ Tap again to replace it.</string>
     <string name="summary_shizuku_authorized">Authorized.</string>
     <string name="title_special_key_map">Moonlight keyboard shortcuts</string>
     <string name="summary_special_key_map">Maps Home to Esc, Esc+number/symbol to F1-F12, Esc+Q to stream menu, Android screenshot to Windows screenshot, Android prev/play-pause/next to F5/F10/F11.</string>
+    <string name="title_mac_physical_keyboard_remap">Mac physical keyboard remap</string>
+    <string name="summary_mac_physical_keyboard_remap">For external keyboards streaming to macOS: remap Caps Lock to Ctrl+Space (input source switch) and swap Alt/Win with Command/Option.</string>
+    <string name="title_keyboard_viewport_follow">Shift viewport with docked keyboard</string>
+    <string name="summary_keyboard_viewport_follow">When the system or built-in keyboard is docked at the bottom, shift the stream upward and follow the mouse cursor so the active area stays visible.</string>
 
     <!-- Fix mouse middle button -->
     <string name="title_fix_mouse_middle">Fix mouse middle button</string>

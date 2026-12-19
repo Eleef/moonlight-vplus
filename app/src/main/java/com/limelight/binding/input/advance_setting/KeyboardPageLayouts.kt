@@ -80,7 +80,7 @@ internal object KeyboardPageLayouts {
             5,
             listOf(
                 KeyboardBlockSpec.Rows(15, KeyboardRows.rows(tier, osMode)),
-                KeyboardBlockSpec.Grid(3, 3, 5, KeyboardRows.navCells().mapIndexed { index, key ->
+                KeyboardBlockSpec.Grid(3, 3, 5, KeyboardRows.navCells(osMode).mapIndexed { index, key ->
                     KeyboardGridCell(key, index % 3 + 1, index / 3 + 1)
                 })
             )
@@ -187,8 +187,8 @@ internal object KeyboardPageLayouts {
         cell(special(TAB, "⇥ Tab"), 2, 1),
         cell(special(BACKSPACE, "⌫"), 3, 1),
         cell(special(DEL, "Del"), 4, 1),
-        cell(special(HOME, "Home"), 1, 2),
-        cell(special(END, "End"), 2, 2),
+        cell(if (osMode == KeyboardOsMode.MACOS) combo("⌘←", WIN, LEFT) else special(HOME, "Home"), 1, 2),
+        cell(if (osMode == KeyboardOsMode.MACOS) combo("⌘→", WIN, RIGHT) else special(END, "End"), 2, 2),
         cell(special(PGUP, "PgUp"), 3, 2),
         cell(special(PGDN, "PgDn"), 4, 2),
         cell(null, 1, 3),
@@ -352,14 +352,16 @@ internal object KeyboardPageLayouts {
                     combo("⌃←", CTRL, LEFT, weight = 1.95f), combo("⌃→", CTRL, RIGHT, weight = 1.95f)
                 ),
                 row(
-                    special(LEFT, "←", 3f), special(UP, "↑", 3f),
-                    special(DOWN, "↓", 3f), special(RIGHT, "→", 3f),
-                    special(HOME, "Home", 1.5f), special(END, "End", 1.5f)
+                    special(LEFT, "←", 2.25f), special(UP, "↑", 2.25f),
+                    special(DOWN, "↓", 2.25f), special(RIGHT, "→", 2.25f),
+                    combo("⌘←", WIN, LEFT, weight = 1.5f), combo("⌘→", WIN, RIGHT, weight = 1.5f),
+                    combo("⌃↑", CTRL, UP, weight = 1.5f),
+                    combo("⌘⇧4", WIN, KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_4, weight = 1.5f)
                 ),
                 row(
                     special(TAB, "⇥ Tab", 1.5f), mod(CTRL, "⌃ Ctrl", 1.5f), mod(ALT, "⌥ Opt", 1.5f),
                     mod(WIN, "⌘ Cmd", 1.5f), space(4.5f), mod(WIN, "⌘ Cmd", 1.5f),
-                    mod(ALT, "⌥ Opt", 1.5f), special(ENTER, "↵ Enter", 1.5f, KeyKind.ACCENT)
+                    mod(ALT, "⌥ Opt", 1.5f), special(ENTER, "↵ return", 1.5f, KeyKind.ACCENT)
                 ),
                 row(
                     page("ABC", KeyboardPage.MAIN, 1.5f),

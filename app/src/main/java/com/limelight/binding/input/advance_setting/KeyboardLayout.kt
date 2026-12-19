@@ -203,6 +203,9 @@ internal object KeyboardRows {
     private fun page(label: String, page: KeyboardPage, weight: Float): KeySpec =
         KeySpec(label = label, weight = weight, kind = KeyKind.SPECIAL, page = page)
 
+    private fun combo(label: String, vararg codes: Int, weight: Float = 1f): KeySpec =
+        KeySpec(code = codes.last(), label = label, weight = weight, kind = KeyKind.SPECIAL, combo = codes.toList())
+
     private val qwerty = listOf(
         key(KeyEvent.KEYCODE_Q, "Q"), key(KeyEvent.KEYCODE_W, "W"), key(KeyEvent.KEYCODE_E, "E"),
         key(KeyEvent.KEYCODE_R, "R"), key(KeyEvent.KEYCODE_T, "T"), key(KeyEvent.KEYCODE_Y, "Y"),
@@ -254,7 +257,7 @@ internal object KeyboardRows {
         )
     )
 
-    private fun commonTopRows(): List<KeyboardRowSpec> = listOf(
+    private fun commonTopRows(osMode: KeyboardOsMode): List<KeyboardRowSpec> = listOf(
         KeyboardRowSpec(
             listOf(key(KeyEvent.KEYCODE_GRAVE, "\u0060", "~")) + numbers + listOf(
                 key(KeyEvent.KEYCODE_MINUS, "-", "_"),
@@ -273,13 +276,13 @@ internal object KeyboardRows {
             listOf(special(CAPS, "⇪ Caps", 1.75f)) + home + listOf(
                 key(KeyEvent.KEYCODE_SEMICOLON, ";", ":"),
                 key(KeyEvent.KEYCODE_APOSTROPHE, "'", "\""),
-                special(ENTER, "↵ Enter", 2.25f, KeyKind.ACCENT)
+                special(ENTER, if (osMode == KeyboardOsMode.MACOS) "↵ return" else "↵ Enter", 2.25f, KeyKind.ACCENT)
             )
         )
     )
 
     private fun standardRows(osMode: KeyboardOsMode): List<KeyboardRowSpec> {
-        val top = commonTopRows()
+        val top = commonTopRows(osMode)
         val bottomRow = if (osMode == KeyboardOsMode.MACOS) {
             listOf(
                 mod(CTRL_LEFT, "⌃", 1.2f),
@@ -320,7 +323,7 @@ internal object KeyboardRows {
     }
 
     private fun studioRows(osMode: KeyboardOsMode): List<KeyboardRowSpec> {
-        val top = commonTopRows()
+        val top = commonTopRows(osMode)
         val bottomRow = if (osMode == KeyboardOsMode.MACOS) {
             listOf(
                 mod(CTRL_LEFT, "⌃ Ctrl", 1.4f),
@@ -353,21 +356,42 @@ internal object KeyboardRows {
         )
     }
 
-    fun navCells(): List<KeySpec?> = listOf(
-        special(KeyEvent.KEYCODE_ESCAPE, "Esc"),
-        special(KeyEvent.KEYCODE_SYSRQ, "PrtSc"),
-        special(KeyEvent.KEYCODE_BREAK, "Pause"),
-        special(KeyEvent.KEYCODE_INSERT, "Ins"),
-        special(KeyEvent.KEYCODE_MOVE_HOME, "Home"),
-        special(KeyEvent.KEYCODE_PAGE_UP, "PgUp"),
-        special(KeyEvent.KEYCODE_FORWARD_DEL, "Del"),
-        special(KeyEvent.KEYCODE_MOVE_END, "End"),
-        special(KeyEvent.KEYCODE_PAGE_DOWN, "PgDn"),
-        null,
-        special(ARROW_UP, "↑"),
-        null,
-        special(ARROW_LEFT, "←"),
-        special(ARROW_DOWN, "↓"),
-        special(ARROW_RIGHT, "→")
-    )
+    fun navCells(osMode: KeyboardOsMode = KeyboardOsMode.WINDOWS): List<KeySpec?> {
+        if (osMode == KeyboardOsMode.MACOS) {
+            return listOf(
+                special(KeyEvent.KEYCODE_ESCAPE, "Esc"),
+                combo("⌘⇧4", META_LEFT, SHIFT_LEFT, KeyEvent.KEYCODE_4),
+                combo("⌃↑", CTRL_LEFT, ARROW_UP),
+                combo("⌘␣", META_LEFT, SPACE),
+                combo("⌘←", META_LEFT, ARROW_LEFT),
+                special(KeyEvent.KEYCODE_PAGE_UP, "PgUp"),
+                special(KeyEvent.KEYCODE_FORWARD_DEL, "Del"),
+                combo("⌘→", META_LEFT, ARROW_RIGHT),
+                special(KeyEvent.KEYCODE_PAGE_DOWN, "PgDn"),
+                null,
+                special(ARROW_UP, "↑"),
+                null,
+                special(ARROW_LEFT, "←"),
+                special(ARROW_DOWN, "↓"),
+                special(ARROW_RIGHT, "→")
+            )
+        }
+        return listOf(
+            special(KeyEvent.KEYCODE_ESCAPE, "Esc"),
+            special(KeyEvent.KEYCODE_SYSRQ, "PrtSc"),
+            special(KeyEvent.KEYCODE_BREAK, "Pause"),
+            special(KeyEvent.KEYCODE_INSERT, "Ins"),
+            special(KeyEvent.KEYCODE_MOVE_HOME, "Home"),
+            special(KeyEvent.KEYCODE_PAGE_UP, "PgUp"),
+            special(KeyEvent.KEYCODE_FORWARD_DEL, "Del"),
+            special(KeyEvent.KEYCODE_MOVE_END, "End"),
+            special(KeyEvent.KEYCODE_PAGE_DOWN, "PgDn"),
+            null,
+            special(ARROW_UP, "↑"),
+            null,
+            special(ARROW_LEFT, "←"),
+            special(ARROW_DOWN, "↓"),
+            special(ARROW_RIGHT, "→")
+        )
+    }
 }

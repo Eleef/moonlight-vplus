@@ -11,7 +11,8 @@ class AbsoluteTouchContext(
     private val conn: NvConnection,
     private val actionIndex: Int,
     private var targetView: View,
-    private val prefConfig: PreferenceConfiguration? = null
+    private val prefConfig: PreferenceConfiguration? = null,
+    private val onCursorY: ((Float, Int) -> Unit)? = null
 ) : TouchContext {
     private var lastTouchDownX = 0
     private var lastTouchDownY = 0
@@ -106,6 +107,7 @@ class AbsoluteTouchContext(
             clampedX.toShort(), clampedY.toShort(),
             targetView.width.toShort(), targetView.height.toShort()
         )
+        onCursorY?.invoke(clampedY.toFloat(), targetView.height)
     }
 
     override fun touchUpEvent(eventX: Int, eventY: Int, eventTime: Long) {

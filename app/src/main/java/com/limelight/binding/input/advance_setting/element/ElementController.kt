@@ -17,6 +17,7 @@ import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -3757,6 +3758,8 @@ class ElementController(private val controllerManager: ControllerManager, layout
     fun sendKeyEvent(buttonDown: Boolean, keyCode: Short) {
         val activeGame = game ?: return
         activeGame.keyboardEvent(buttonDown, keyCode)
+        // Toggle keys like Caps Lock must not be resent, otherwise the host toggles multiple times.
+        if (keyCode.toInt() == KeyEvent.KEYCODE_CAPS_LOCK) return
         //如果map中有对应按键的runnable，则删除该按键的runnable。
         keyEventRunnableMap[keyCode]?.let { handler.removeCallbacks(it) }
         val runnable = Runnable {

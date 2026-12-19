@@ -27,6 +27,7 @@ class RemoteImeController(
     private val panZoomHandler: PanZoomHandler,
     // Defaults to false so direct constructions keep the advisory-only contract.
     private val autoShowEnabled: Boolean = false,
+    private val keyboardViewportFollowEnabled: Boolean = true,
 ) : ViewTreeObserver.OnGlobalLayoutListener {
     private var latestContext: RemoteTextContext? = null
     private var latestRevision = -1L
@@ -35,6 +36,10 @@ class RemoteImeController(
     @Volatile private var disposed = false
     private var generation = 0L
     private val avoidanceSession = ImeAvoidanceSession()
+    private val followState = KeyboardViewportFollowState()
+    private var appKeyboardOcclusionPx = 0f
+    private var latestImeOcclusionPx = 0f
+    private var followUserControlled = false
     private val canAutoShow = RemoteImeAutoShowPolicy.isSupported(Build.VERSION.SDK_INT)
     // Records the activation that already received its automatic show chance, so
     // later revisions of the same activation never re-open against a dismissal.
@@ -46,13 +51,59 @@ class RemoteImeController(
     init {
         // Freeze the temporary offset on a real pan/scale, without changing the
         // rendered position. Dismissal still removes only this temporary offset.
-        panZoomHandler.onUserTransform = { avoidanceSession.takeControl() }
+        panZoomHandler.onUserTransform = {
+            avoidanceSession.takeControl()
+            followUserControlled = true
+        }
         streamView.rootView.viewTreeObserver.addOnGlobalLayoutListener(this)
         ViewCompat.setOnApplyWindowInsetsListener(streamView) { _, insets ->
             latestInsets = insets
             updateAvoidance(insets)
             insets
         }
+    }
+
+    fun setAppKeyboardOcclusion(occlusionPx: Float) {
+        if (disposed) return
+        val clamped = occlusionPx.coerceAtLeast(0f)
+        if (clamped == appKeyboardOcclusionPx) return
+        appKeyboardOcclusionPx = clamped
+        updateAvoidance(ViewCompat.getRootWindowInsets(streamView) ?: latestInsets)
+    }
+
+    fun onCursorAbsoluteY(yInStream: Float, streamHeight: Float) {
+        if (disposed || streamHeight <= 0f) return
+        followState.onAbsolutePointerY(yInStream, streamHeight)
+        maybeApplyCursorFollow()
+    }
+
+    fun onCursorDeltaY(deltaY: Float, streamHeight: Float) {
+        if (disposed || streamHeight <= 0f || deltaY == 0f) return
+        followState.onRelativePointerDeltaY(deltaY, streamHeight)
+        maybeApplyCursorFollow()
+    }
+
+    private fun hasActiveRemoteTextFocus(): Boolean {
+        if (latestImeOcclusionPx <= 0f || avoidanceSession.userControlled) return false
+        val context = avoidanceSession.target ?: return false
+        return RemoteTextContextPolicy.focusY(context) != null
+    }
+
+    private fun maybeApplyCursorFollow() {
+        if (!keyboardViewportFollowEnabled || followUserControlled) return
+        val effectiveOcclusion = maxOf(latestImeOcclusionPx, appKeyboardOcclusionPx)
+        if (effectiveOcclusion <= 0f) return
+        if (hasActiveRemoteTextFocus()) return
+        val metrics = panZoomHandler.getViewportMetrics() ?: return
+        val margin = 24f * streamView.resources.displayMetrics.density
+        val offsetY = followState.updateOffset(
+            streamBaseTop = metrics.baseTopY,
+            streamScaledHeight = metrics.scaledHeight,
+            parentHeight = metrics.parentHeight,
+            occlusionPx = effectiveOcclusion,
+            marginPx = margin,
+        )
+        panZoomHandler.setImeOffsetY(offsetY)
     }
 
     fun handle(context: RemoteTextContext) {
@@ -72,7 +123,7 @@ class RemoteImeController(
                 generation++
                 latestContext = null
                 avoidanceSession.invalidateTarget()
-                if (!avoidanceSession.userControlled) panZoomHandler.setImeOffsetY(0f)
+                updateAvoidance(ViewCompat.getRootWindowInsets(streamView) ?: latestInsets)
                 if (autoOwned) {
                     autoOwned = false
                     (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
@@ -169,36 +220,46 @@ class RemoteImeController(
             if (insets != null) imeVisible else visibleBottom != null,
             SystemClock.elapsedRealtime(),
         )
-        if (visibleBottom == null) {
+        latestImeOcclusionPx = if (visibleBottom != null) {
+            (rootTop + root.height - visibleBottom).coerceAtLeast(0f)
+        } else {
+            0f
+        }
+        val effectiveOcclusion = maxOf(latestImeOcclusionPx, appKeyboardOcclusionPx)
+        if (effectiveOcclusion <= 0f) {
+            followUserControlled = false
+            followState.resetOffset()
             panZoomHandler.setImeOffsetY(0f)
             return
         }
 
-        if (avoidanceSession.userControlled) return
-        val context = avoidanceSession.target
-        if (context == null) {
-            panZoomHandler.setImeOffsetY(0f)
-            return
+        if (visibleBottom != null && !avoidanceSession.userControlled) {
+            val context = avoidanceSession.target
+            val focusY = context?.let { RemoteTextContextPolicy.focusY(it) }
+            if (context != null && focusY != null) {
+                val focusInParent = panZoomHandler.captureYToParent(focusY, context.captureHeight)
+                val streamParentTop = (streamView.parent as? View)?.let { parent ->
+                    val location = IntArray(2)
+                    parent.getLocationOnScreen(location)
+                    location[1]
+                } ?: 0
+                val margin = 24 * streamView.resources.displayMetrics.density
+                panZoomHandler.setImeOffsetY(
+                    RemoteTextContextPolicy.viewportOffset(
+                        streamParentTop + focusInParent,
+                        visibleBottom,
+                        margin,
+                    ),
+                )
+                return
+            }
         }
-        val focusY = RemoteTextContextPolicy.focusY(context)
-        if (focusY == null) {
+
+        if (keyboardViewportFollowEnabled && !followUserControlled) {
+            maybeApplyCursorFollow()
+        } else if (!avoidanceSession.userControlled && !followUserControlled) {
             panZoomHandler.setImeOffsetY(0f)
-            return
         }
-        val focusInParent = panZoomHandler.captureYToParent(focusY, context.captureHeight)
-        val streamParentTop = (streamView.parent as? View)?.let { parent ->
-            val location = IntArray(2)
-            parent.getLocationOnScreen(location)
-            location[1]
-        } ?: 0
-        val margin = 24 * streamView.resources.displayMetrics.density
-        panZoomHandler.setImeOffsetY(
-            RemoteTextContextPolicy.viewportOffset(
-                streamParentTop + focusInParent,
-                visibleBottom,
-                margin,
-            ),
-        )
     }
 
     fun dispose() {
@@ -214,6 +275,10 @@ class RemoteImeController(
         latestContext = null
         latestInsets = null
         imeWasVisible = false
+        appKeyboardOcclusionPx = 0f
+        latestImeOcclusionPx = 0f
+        followUserControlled = false
+        followState.resetAll()
         autoShownActivationId = 0L
         streamView.setTextInputEnabled(false)
         avoidanceSession.reset()
@@ -233,6 +298,10 @@ class RemoteImeController(
             latestRevision = -1L
             latestInsets = null
             imeWasVisible = false
+            appKeyboardOcclusionPx = 0f
+            latestImeOcclusionPx = 0f
+            followUserControlled = false
+            followState.resetAll()
             if (autoOwned) {
                 autoOwned = false
                 (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)

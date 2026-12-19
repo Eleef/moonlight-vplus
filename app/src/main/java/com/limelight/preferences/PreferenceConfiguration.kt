@@ -120,6 +120,8 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
     var hardwareTouchpadPointerSpeedPercent = DEFAULT_HARDWARE_TOUCHPAD_POINTER_SPEED
     //自定义按键映射
     var enableCustomKeyMap = false
+    var enableMacPhysicalKeyboardRemap = false
+    var enableKeyboardViewportFollow = DEFAULT_ENABLE_KEYBOARD_VIEWPORT_FOLLOW
     var enableShizukuAccessibility = false
     //修复鼠标中键识别
     var fixMouseMiddle = false
@@ -471,6 +473,8 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
                 .putBoolean(ENABLE_MAC_INERTIAL_SCROLL_PREF_STRING, enableMacInertialScroll)
                 .putBoolean(ENABLE_MAC_THREE_FINGER_GESTURES_PREF_STRING, enableMacThreeFingerGestures)
                 .putBoolean(ENABLE_MAC_PRESS_CLICK_PREF_STRING, enableMacPressClick)
+                .putBoolean(ENABLE_MAC_PHYSICAL_KEYBOARD_REMAP_PREF_STRING, enableMacPhysicalKeyboardRemap)
+                .putBoolean(ENABLE_KEYBOARD_VIEWPORT_FOLLOW_PREF_STRING, enableKeyboardViewportFollow)
                 .putBoolean(ONSCREEN_KEYBOARD_PREF_STRING, enableCrownFeatures)
                 .putBoolean(OPTIMIZE_HARDWARE_TOUCHPAD_PREF_STRING, optimizeHardwareTouchpad)
                 .putInt(HARDWARE_TOUCHPAD_POINTER_SPEED_PREF_STRING, hardwareTouchpadPointerSpeedPercent)
@@ -682,6 +686,8 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
         copy.enableMacInertialScroll = this.enableMacInertialScroll
         copy.enableMacThreeFingerGestures = this.enableMacThreeFingerGestures
         copy.enableMacPressClick = this.enableMacPressClick
+        copy.enableMacPhysicalKeyboardRemap = this.enableMacPhysicalKeyboardRemap
+        copy.enableKeyboardViewportFollow = this.enableKeyboardViewportFollow
         copy.optimizeHardwareTouchpad = this.optimizeHardwareTouchpad
         copy.hardwareTouchpadPointerSpeedPercent = this.hardwareTouchpadPointerSpeedPercent
         copy.gyroToRightStick = this.gyroToRightStick
@@ -717,6 +723,9 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
         private const val ENABLE_MAC_INERTIAL_SCROLL_PREF_STRING = "pref_enable_mac_inertial_scroll"
         private const val ENABLE_MAC_THREE_FINGER_GESTURES_PREF_STRING = "pref_enable_mac_three_finger_gestures"
         private const val ENABLE_MAC_PRESS_CLICK_PREF_STRING = "pref_enable_mac_press_click"
+        private const val ENABLE_MAC_PHYSICAL_KEYBOARD_REMAP_PREF_STRING = "checkbox_mac_physical_keyboard_remap"
+        private const val ENABLE_KEYBOARD_VIEWPORT_FOLLOW_PREF_STRING = "checkbox_keyboard_viewport_follow"
+        private const val DEFAULT_ENABLE_KEYBOARD_VIEWPORT_FOLLOW = true
         private const val OPTIMIZE_HARDWARE_TOUCHPAD_PREF_STRING = "checkbox_optimize_hardware_touchpad"
         private const val HARDWARE_TOUCHPAD_POINTER_SPEED_PREF_STRING = "seekbar_hardware_touchpad_pointer_speed"
 
@@ -1719,6 +1728,8 @@ class PreferenceConfiguration internal constructor(val supportsDesktopMouseMode:
                 DEFAULT_HARDWARE_TOUCHPAD_POINTER_SPEED
             ).coerceIn(MIN_HARDWARE_TOUCHPAD_POINTER_SPEED, MAX_HARDWARE_TOUCHPAD_POINTER_SPEED)
             config.enableCustomKeyMap = prefs.getBoolean("checkbox_special_key_map", false)
+            config.enableMacPhysicalKeyboardRemap = prefs.getBoolean(ENABLE_MAC_PHYSICAL_KEYBOARD_REMAP_PREF_STRING, false)
+            config.enableKeyboardViewportFollow = prefs.getBoolean(ENABLE_KEYBOARD_VIEWPORT_FOLLOW_PREF_STRING, DEFAULT_ENABLE_KEYBOARD_VIEWPORT_FOLLOW)
             config.enableShizukuAccessibility = prefs.getBoolean("checkbox_shizuku_keyboard_accessibility", false)
             config.fixMouseMiddle = prefs.getBoolean("checkbox_mouse_middle", false)
             config.fixMouseWheel = prefs.getBoolean("checkbox_mouse_wheel", false)

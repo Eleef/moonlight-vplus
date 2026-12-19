@@ -47,6 +47,7 @@ class KeyboardInputHandler(private val game: Game) {
 
     private val pressedKeys = HashSet<Int>()
     private var rightMouseButtonDown = false
+    private var macCapsInputSwitchDown = false
     private data class MiddleMouseKey(val deviceId: Int, val scanCode: Int)
     private var middleMouseButtonDown: MiddleMouseKey? = null
     private var releasedMiddleMouseButton: MiddleMouseKey? = null
@@ -209,12 +210,32 @@ class KeyboardInputHandler(private val game: Game) {
         return consumed
     }
 
+    private fun remapMacPhysicalKeyCode(keyCode: Int): Int {
+        if (!game.prefConfig.enableMacPhysicalKeyboardRemap) return keyCode
+        return when (keyCode) {
+            KeyEvent.KEYCODE_ALT_LEFT -> KeyEvent.KEYCODE_META_LEFT
+            KeyEvent.KEYCODE_ALT_RIGHT -> KeyEvent.KEYCODE_META_RIGHT
+            KeyEvent.KEYCODE_META_LEFT -> KeyEvent.KEYCODE_ALT_LEFT
+            KeyEvent.KEYCODE_META_RIGHT -> KeyEvent.KEYCODE_ALT_RIGHT
+            else -> keyCode
+        }
+    }
+
     private fun getModifierState(event: KeyEvent): Byte {
         var modifier = getModifierState().toInt()
         if (event.isShiftPressed) modifier = modifier or KeyboardPacket.MODIFIER_SHIFT.toInt()
         if (event.isCtrlPressed) modifier = modifier or KeyboardPacket.MODIFIER_CTRL.toInt()
-        if (event.isAltPressed) modifier = modifier or KeyboardPacket.MODIFIER_ALT.toInt()
-        if (event.isMetaPressed) modifier = modifier or KeyboardPacket.MODIFIER_META.toInt()
+        if (game.prefConfig.enableMacPhysicalKeyboardRemap) {
+            val swapped = (modifier and (KeyboardPacket.MODIFIER_ALT.toInt() or KeyboardPacket.MODIFIER_META.toInt()).inv()) or
+                (if ((modifier and KeyboardPacket.MODIFIER_ALT.toInt()) != 0) KeyboardPacket.MODIFIER_META.toInt() else 0) or
+                (if ((modifier and KeyboardPacket.MODIFIER_META.toInt()) != 0) KeyboardPacket.MODIFIER_ALT.toInt() else 0)
+            modifier = swapped
+            if (event.isAltPressed) modifier = modifier or KeyboardPacket.MODIFIER_META.toInt()
+            if (event.isMetaPressed) modifier = modifier or KeyboardPacket.MODIFIER_ALT.toInt()
+        } else {
+            if (event.isAltPressed) modifier = modifier or KeyboardPacket.MODIFIER_ALT.toInt()
+            if (event.isMetaPressed) modifier = modifier or KeyboardPacket.MODIFIER_META.toInt()
+        }
         return modifier.toByte()
     }
 
@@ -243,6 +264,7 @@ class KeyboardInputHandler(private val game: Game) {
         if (::escConfirmRunnable.isInitialized) {
             handler.removeCallbacks(escConfirmRunnable)
         }
+        macCapsInputSwitchDown = false
         pressedKeys.clear()
         lastEscPressTime = 0
         hasShownEscHint = false
@@ -487,7 +509,25 @@ class KeyboardInputHandler(private val game: Game) {
                 return false
             }
 
-            val translated = keyboardTranslator.translate(event.keyCode, event.deviceId)
+            if (game.prefConfig.enableMacPhysicalKeyboardRemap && event.keyCode == KeyEvent.KEYCODE_CAPS_LOCK) {
+                if (event.repeatCount > 0) {
+                    return true
+                }
+                val ctrlTranslated = keyboardTranslator.translate(KeyEvent.KEYCODE_CTRL_LEFT, event.deviceId)
+                val spaceTranslated = keyboardTranslator.translate(KeyEvent.KEYCODE_SPACE, event.deviceId)
+                if (ctrlTranslated.toInt() != 0 && spaceTranslated.toInt() != 0) {
+                    val ctrlFlags: Byte = if (keyboardTranslator.hasNormalizedMapping(KeyEvent.KEYCODE_CTRL_LEFT, event.deviceId)) 0 else MoonBridge.SS_KBE_FLAG_NON_NORMALIZED
+                    val spaceFlags: Byte = if (keyboardTranslator.hasNormalizedMapping(KeyEvent.KEYCODE_SPACE, event.deviceId)) 0 else MoonBridge.SS_KBE_FLAG_NON_NORMALIZED
+                    val modWithCtrl = (getModifierState(event).toInt() or KeyboardPacket.MODIFIER_CTRL.toInt()).toByte()
+                    sendKeyDown(KeyEvent.KEYCODE_CTRL_LEFT, ctrlTranslated, modWithCtrl, ctrlFlags, origin)
+                    sendKeyDown(KeyEvent.KEYCODE_SPACE, spaceTranslated, modWithCtrl, spaceFlags, origin)
+                    macCapsInputSwitchDown = true
+                }
+                return true
+            }
+
+            val effectiveKeyCode = remapMacPhysicalKeyCode(event.keyCode)
+            val translated = keyboardTranslator.translate(effectiveKeyCode, event.deviceId)
             if (translated.toInt() == 0) {
                 val unicodeChar = event.unicodeChar
                 if ((unicodeChar and KeyCharacterMap.COMBINING_ACCENT) == 0 &&
@@ -504,8 +544,8 @@ class KeyboardInputHandler(private val game: Game) {
             }
 
             sendKeyDown(
-                event.keyCode, translated, getModifierState(event),
-                if (keyboardTranslator.hasNormalizedMapping(event.keyCode, event.deviceId)) 0 else MoonBridge.SS_KBE_FLAG_NON_NORMALIZED
+                effectiveKeyCode, translated, getModifierState(event),
+                if (keyboardTranslator.hasNormalizedMapping(effectiveKeyCode, event.deviceId)) 0 else MoonBridge.SS_KBE_FLAG_NON_NORMALIZED
             )
         }
 
@@ -654,7 +694,26 @@ class KeyboardInputHandler(private val game: Game) {
                 return false
             }
 
-            val translated = keyboardTranslator.translate(event.keyCode, event.deviceId)
+            if (game.prefConfig.enableMacPhysicalKeyboardRemap && event.keyCode == KeyEvent.KEYCODE_CAPS_LOCK) {
+                if (macCapsInputSwitchDown) {
+                    val spaceTranslated = keyboardTranslator.translate(KeyEvent.KEYCODE_SPACE, event.deviceId)
+                    val ctrlTranslated = keyboardTranslator.translate(KeyEvent.KEYCODE_CTRL_LEFT, event.deviceId)
+                    val spaceFlags: Byte = if (keyboardTranslator.hasNormalizedMapping(KeyEvent.KEYCODE_SPACE, event.deviceId)) 0 else MoonBridge.SS_KBE_FLAG_NON_NORMALIZED
+                    val ctrlFlags: Byte = if (keyboardTranslator.hasNormalizedMapping(KeyEvent.KEYCODE_CTRL_LEFT, event.deviceId)) 0 else MoonBridge.SS_KBE_FLAG_NON_NORMALIZED
+                    val mod = getModifierState(event)
+                    if (spaceTranslated.toInt() != 0) {
+                        sendOwnedKeyUp(KeyEvent.KEYCODE_SPACE, spaceTranslated, mod, spaceFlags, origin)
+                    }
+                    if (ctrlTranslated.toInt() != 0) {
+                        sendOwnedKeyUp(KeyEvent.KEYCODE_CTRL_LEFT, ctrlTranslated, mod, ctrlFlags, origin)
+                    }
+                    macCapsInputSwitchDown = false
+                }
+                return true
+            }
+
+            val effectiveKeyCode = remapMacPhysicalKeyCode(event.keyCode)
+            val translated = keyboardTranslator.translate(effectiveKeyCode, event.deviceId)
             if (translated.toInt() == 0) {
                 val unicodeChar = event.unicodeChar
                 return (unicodeChar and KeyCharacterMap.COMBINING_ACCENT) == 0 &&
@@ -662,8 +721,8 @@ class KeyboardInputHandler(private val game: Game) {
             }
 
             sendOwnedKeyUp(
-                event.keyCode, translated, getModifierState(event),
-                if (keyboardTranslator.hasNormalizedMapping(event.keyCode, event.deviceId)) 0 else MoonBridge.SS_KBE_FLAG_NON_NORMALIZED
+                effectiveKeyCode, translated, getModifierState(event),
+                if (keyboardTranslator.hasNormalizedMapping(effectiveKeyCode, event.deviceId)) 0 else MoonBridge.SS_KBE_FLAG_NON_NORMALIZED
             )
         }
 

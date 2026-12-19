@@ -452,8 +452,10 @@ class TouchInputHandler(private val game: Game) {
                                 deltaX, deltaY,
                                 activeStreamView.width.toShort(), activeStreamView.height.toShort()
                             )
+                            game.onStreamCursorDeltaY(deltaY.toFloat(), activeStreamView.height)
                         } else {
                             game.conn?.sendMouseMove(deltaX, deltaY)
+                            game.onStreamCursorDeltaY(deltaY.toFloat(), (game.activeStreamView ?: game.streamView).height)
                         }
                     }
                 } else if (allowsAbsoluteMouseFallback(game.prefConfig.externalMouseMode, eventSource, event.getToolType(0))) {
@@ -1013,6 +1015,7 @@ class TouchInputHandler(private val game: Game) {
             if (game.absoluteMouseLocked) showLockedMousePosition()
         }
         game.conn?.sendMousePosition(eventX.toInt().toShort(), eventY.toInt().toShort(), activeStreamView.width.toShort(), activeStreamView.height.toShort())
+        game.onStreamCursorAbsoluteY(eventY, activeStreamView.height)
     }
 
     // ---- Touch/Pen 事件发送 ----
@@ -1700,9 +1703,14 @@ class TouchInputHandler(private val game: Game) {
         val scaleY = streamView.scaleY
         if (scaleX == 0f || scaleY == 0f) return floatArrayOf(rawX, rawY)
 
+        val originY = if (game.prefConfig.touchscreenTrackpad) {
+            streamView.y - game.panZoomHandler.currentImeOffsetY
+        } else {
+            streamView.y
+        }
         return floatArrayOf(
             (rawX - streamView.x) / scaleX,
-            (rawY - streamView.y) / scaleY
+            (rawY - originY) / scaleY
         )
     }
 
@@ -1857,6 +1865,7 @@ class TouchInputHandler(private val game: Game) {
         val y = desktopMousePosition.pixelY(target.height)
         game.cursorServiceManager.positionDesktopCursor(x, y)
         game.conn?.sendMousePosition(x.toShort(), y.toShort(), target.width.toShort(), target.height.toShort())
+        game.onStreamCursorAbsoluteY(y.toFloat(), target.height)
     }
 
     internal fun showLockedMousePosition() {
@@ -1932,8 +1941,15 @@ class TouchInputHandler(private val game: Game) {
         systemScrollX.reset()
         systemScrollY.reset()
         for (i in 0 until TOUCH_CONTEXT_LENGTH) {
-            absoluteTouchContextMap[i] = AbsoluteTouchContext(conn, i, streamView, prefConfig)
-            relativeTouchContextMap[i] = RelativeTouchContext(conn, i, streamView, prefConfig)
+            absoluteTouchContextMap[i] = AbsoluteTouchContext(
+                conn, i, streamView, prefConfig,
+                onCursorY = game::onStreamCursorAbsoluteY
+            )
+            relativeTouchContextMap[i] = RelativeTouchContext(
+                conn, i, streamView, prefConfig,
+                onCursorAbsoluteY = game::onStreamCursorAbsoluteY,
+                onCursorDeltaY = game::onStreamCursorDeltaY
+            )
         }
         touchContextMap = if (!prefConfig.touchscreenTrackpad) absoluteTouchContextMap else relativeTouchContextMap
         game.touchpadInputSettings.apply()

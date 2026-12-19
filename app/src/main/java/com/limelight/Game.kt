@@ -595,8 +595,11 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
         screenDs5Touchpad.attachIfEnabled(streamView.parent as FrameLayout)
         val cursorOverlayView = findViewById<CursorView>(R.id.cursorOverlay)
         panZoomHandler = PanZoomHandler(this, streamView, cursorOverlayView, ::updatePipAutoEnter)
-        remoteImeController = RemoteImeController(this, streamView, panZoomHandler,
-            autoShowEnabled = prefConfig.remoteImeAutoShow)
+        remoteImeController = RemoteImeController(
+            this, streamView, panZoomHandler,
+            autoShowEnabled = prefConfig.remoteImeAutoShow,
+            keyboardViewportFollowEnabled = prefConfig.enableKeyboardViewportFollow
+        )
 
         val backgroundTouchView = findViewById<View>(R.id.backgroundTouchView)
         backgroundTouchView.setOnTouchListener(this)
@@ -1007,6 +1010,12 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
 
             override fun onKeyboardVisibilityChanged(visible: Boolean) {
                 controllerManager?.setVirtualElementsSuppressedByKeyboard(visible)
+            }
+
+            override fun onKeyboardDockOcclusionChanged(occlusionPx: Float) {
+                if (::remoteImeController.isInitialized) {
+                    remoteImeController.setAppKeyboardOcclusion(occlusionPx)
+                }
             }
         }
     }
@@ -2867,6 +2876,32 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
         }
     }
 
+    internal fun onStreamCursorAbsoluteY(yInStream: Float, streamHeight: Int) {
+        if (destroying || !::remoteImeController.isInitialized || streamHeight <= 0) return
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            runOnUiThread {
+                if (!destroying && ::remoteImeController.isInitialized) {
+                    remoteImeController.onCursorAbsoluteY(yInStream, streamHeight.toFloat())
+                }
+            }
+        } else {
+            remoteImeController.onCursorAbsoluteY(yInStream, streamHeight.toFloat())
+        }
+    }
+
+    internal fun onStreamCursorDeltaY(deltaY: Float, streamHeight: Int) {
+        if (destroying || !::remoteImeController.isInitialized || streamHeight <= 0 || deltaY == 0f) return
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            runOnUiThread {
+                if (!destroying && ::remoteImeController.isInitialized) {
+                    remoteImeController.onCursorDeltaY(deltaY, streamHeight.toFloat())
+                }
+            }
+        } else {
+            remoteImeController.onCursorDeltaY(deltaY, streamHeight.toFloat())
+        }
+    }
+
     fun enableNativeMousePointer(enable: Boolean) {
         LimeLog.info("Setting native mouse pointer: $enable")
         prefConfig.enableNativeMousePointer = enable
@@ -3787,6 +3822,7 @@ class Game : ThemedComponentActivity(), SurfaceHolder.Callback,
 
     override fun mouseMove(deltaX: Int, deltaY: Int) {
         conn?.sendMouseMove(deltaX.toShort(), deltaY.toShort())
+        onStreamCursorDeltaY(deltaY.toFloat(), (activeStreamView ?: streamView).height)
     }
 
     override fun mouseButtonEvent(buttonId: Int, down: Boolean) {

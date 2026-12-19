@@ -17,7 +17,9 @@ class RelativeTouchContext(
     private val conn: NvConnection,
     private val actionIndex: Int,
     private var targetView: View,
-    private val prefConfig: PreferenceConfiguration
+    private val prefConfig: PreferenceConfiguration,
+    private val onCursorAbsoluteY: ((Float, Int) -> Unit)? = null,
+    private val onCursorDeltaY: ((Float, Int) -> Unit)? = null
 ) : TouchContext {
     private var lastTouchX = 0
     private var lastTouchY = 0
@@ -821,6 +823,7 @@ class RelativeTouchContext(
                 targetView.width.toShort(),
                 targetView.height.toShort()
             )
+            onCursorAbsoluteY?.invoke(absPos[1], targetView.height)
         } else if (prefConfig.absoluteMouseMode) {
             conn.sendMouseMoveAsMousePosition(
                 deltaX.toShort(),
@@ -828,8 +831,10 @@ class RelativeTouchContext(
                 targetView.width.toShort(),
                 targetView.height.toShort()
             )
+            onCursorDeltaY?.invoke(deltaY.toFloat(), targetView.height)
         } else {
             conn.sendMouseMove(deltaX.toShort(), deltaY.toShort())
+            onCursorDeltaY?.invoke(deltaY.toFloat(), targetView.height)
         }
     }
 

@@ -121,11 +121,32 @@ class KeyboardPageLayoutsTest {
     @Test
     fun macOsModeProvidesMacModifiersAndComboKeys() {
         for (tier in listOf(KeyboardTier.POCKET, KeyboardTier.STANDARD, KeyboardTier.STUDIO)) {
-            val mainKeys = KeyboardPageLayouts.spec(KeyboardPage.MAIN, tier, KeyboardOsMode.MACOS).rowKeys()
+            val mainSpec = KeyboardPageLayouts.spec(KeyboardPage.MAIN, tier, KeyboardOsMode.MACOS)
+            val mainKeys = mainSpec.rowKeys()
             assertTrue(mainKeys.any { it.label.contains("⌘") && it.code == KeyEvent.KEYCODE_META_LEFT })
             if (tier != KeyboardTier.POCKET) {
                 assertTrue(mainKeys.any { it.label.contains("⌥") && it.code == KeyEvent.KEYCODE_ALT_LEFT })
                 assertTrue(mainKeys.any { it.label.contains("⌃") && it.code == KeyEvent.KEYCODE_CTRL_LEFT })
+                assertTrue(mainKeys.any { it.label == "↵ return" && it.code == KeyEvent.KEYCODE_ENTER })
+            }
+            if (tier == KeyboardTier.STUDIO) {
+                val gridKeys = mainSpec.blocks
+                    .filterIsInstance<KeyboardBlockSpec.Grid>()
+                    .flatMap { it.cells }
+                    .mapNotNull { it.spec }
+                assertTrue(gridKeys.any { it.label == "⌘←" && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_DPAD_LEFT) })
+                assertTrue(gridKeys.any { it.label == "⌘→" && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT) })
+                assertTrue(gridKeys.any { it.label == "⌃↑" && it.combo == listOf(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_DPAD_UP) })
+                assertTrue(gridKeys.any { it.label == "⌘⇧4" && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_4) })
+            }
+
+            if (tier != KeyboardTier.POCKET) {
+                val numGridKeys = KeyboardPageLayouts.spec(KeyboardPage.NUM, tier, KeyboardOsMode.MACOS).blocks
+                    .filterIsInstance<KeyboardBlockSpec.Grid>()
+                    .flatMap { it.cells }
+                    .mapNotNull { it.spec }
+                assertTrue(numGridKeys.any { it.label == "⌘←" && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_DPAD_LEFT) })
+                assertTrue(numGridKeys.any { it.label == "⌘→" && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT) })
             }
 
             val navKeys = KeyboardPageLayouts.spec(KeyboardPage.NAV, tier, KeyboardOsMode.MACOS).rowKeys()
@@ -133,6 +154,13 @@ class KeyboardPageLayoutsTest {
             assertTrue(navKeys.any { it.isComboKey && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_TAB) })
             assertTrue(navKeys.any { it.isComboKey && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_C) })
             assertTrue(navKeys.any { it.isComboKey && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_V) })
+            if (tier != KeyboardTier.POCKET) {
+                assertTrue(navKeys.any { it.label == "⌘←" && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_DPAD_LEFT) })
+                assertTrue(navKeys.any { it.label == "⌘→" && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT) })
+                assertTrue(navKeys.any { it.label == "⌃↑" && it.combo == listOf(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_DPAD_UP) })
+                assertTrue(navKeys.any { it.label == "⌘⇧4" && it.combo == listOf(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_4) })
+                assertTrue(navKeys.any { it.label == "↵ return" && it.code == KeyEvent.KEYCODE_ENTER })
+            }
         }
     }
 }

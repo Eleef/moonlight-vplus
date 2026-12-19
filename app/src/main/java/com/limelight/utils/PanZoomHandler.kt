@@ -85,9 +85,37 @@ class PanZoomHandler(
         cursorOverlay.y = childY + imeOffsetY
     }
 
+    data class ViewportMetrics(
+        val baseTopY: Float,
+        val scaledHeight: Float,
+        val parentHeight: Float,
+    )
+
+    val currentImeOffsetY: Float
+        get() = imeOffsetY
+
+    fun getViewportMetrics(): ViewportMetrics? {
+        if (!updateDimensions()) return null
+        if (!userTransformActive) {
+            childX = streamView.left.toFloat()
+            childY = streamView.top.toFloat()
+        }
+        return ViewportMetrics(
+            baseTopY = childY,
+            scaledHeight = childHeight,
+            parentHeight = parentHeight,
+        )
+    }
+
     fun setImeOffsetY(offsetY: Float) {
-        imeOffsetY = offsetY.coerceAtMost(0f)
-        if (childWidth == 0f || childHeight == 0f || parent == null) return
+        val clamped = offsetY.coerceAtMost(0f)
+        if (imeOffsetY == clamped) return
+        imeOffsetY = clamped
+        if (!updateDimensions()) return
+        if (!userTransformActive) {
+            childX = streamView.left.toFloat()
+            childY = streamView.top.toFloat()
+        }
         applyTransform()
     }
 

@@ -6,8 +6,11 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -22,6 +25,7 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.widget.TextViewCompat
 import com.limelight.R
+import com.limelight.utils.KeyboardViewportFollowPolicy
 import kotlin.math.roundToInt
 
 class KeyboardUIController(
@@ -34,6 +38,7 @@ class KeyboardUIController(
         fun sendKeyEvent(down: Boolean, keyCode: Short)
         fun rumbleSingleVibrator(lowFreq: Short, highFreq: Short, duration: Int)
         fun onKeyboardVisibilityChanged(visible: Boolean) {}
+        fun onKeyboardDockOcclusionChanged(occlusionPx: Float) {}
     }
 
     private val prefs: SharedPreferences
@@ -56,11 +61,15 @@ class KeyboardUIController(
     private val modifierChips: LinearLayout
     private val keyPopup: TextView?
 
+    private val handler = Handler(Looper.getMainLooper())
     private val modifierStates: MutableMap<Int, Int> = HashMap()
     private val physicallyHeldModifiers: MutableSet<Int> = HashSet()
     private val pressedSpecs: MutableMap<View, KeySpec> = HashMap()
     private var sentLeftShift = false
     private var sentRightShift = false
+    private var macCapsLockActive = false
+    private var macCapsLongPressTriggered = false
+    private var macCapsLongPressRunnable: Runnable? = null
 
     private var currentPage = KeyboardPage.MAIN
     private var osMode = KeyboardOsMode.WINDOWS
@@ -88,6 +97,7 @@ class KeyboardUIController(
     private var dragStartRawY = 0f
     private var dragStartTransX = 0f
     private var dragStartTransY = 0f
+    private var lastReportedDockOcclusionPx = 0f
 
     private fun activeTransX(): Float = if (isMini) miniTransX else fullTransX
     private fun activeTransY(): Float = if (isMini) miniTransY else fullTransY
@@ -332,8 +342,14 @@ class KeyboardUIController(
 
     private fun applyModifierStates() {
         if (!mainBuilt) return
+        val capsState = if (osMode == KeyboardOsMode.MACOS && macCapsLockActive) MOD_LOCKED else MOD_NEUTRAL
         (layoutMain.keys() + layoutNum.keys() + layoutNav.keys()).forEach { key ->
-            key.keySpec?.let { spec -> modifierStates[spec.code]?.let { key.setModifierState(it) } }
+            key.keySpec?.let { spec ->
+                when {
+                    modifierStates.containsKey(spec.code) -> key.setModifierState(modifierStates[spec.code] ?: MOD_NEUTRAL)
+                    !spec.isComboKey && spec.code == KEY_CAPS_LOCK -> key.setModifierState(capsState)
+                }
+            }
         }
         refreshModifierChips()
     }
@@ -614,6 +630,7 @@ class KeyboardUIController(
                 keyboardContent.translationX = (dragStartTransX + event.rawX - dragStartRawX).coerceIn(minX, maxX)
                 keyboardContent.translationY = (dragStartTransY + event.rawY - dragStartRawY).coerceIn(minY, maxY)
                 positionModifierChips()
+                notifyDockOcclusionChanged()
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -626,6 +643,7 @@ class KeyboardUIController(
                     fullTransY = keyboardContent.translationY
                     prefs.edit().putFloat(KEY_X, fullTransX).putFloat(KEY_Y, fullTransY).apply()
                 }
+                notifyDockOcclusionChanged()
                 return true
             }
         }
@@ -659,11 +677,106 @@ class KeyboardUIController(
             keyboardContent.translationY = fullTransY
         }
         positionModifierChips()
+        notifyDockOcclusionChanged()
+    }
+
+    private fun notifyDockOcclusionChanged() {
+        val occlusion = if (!isVisible || isMini) {
+            0f
+        } else {
+            val m = metrics
+            val containerHeight = keyboardLayout.height.toFloat()
+            if (m == null || containerHeight <= 0f) {
+                0f
+            } else {
+                val baseTop = containerHeight - m.marginPx - m.dockHeightPx
+                val contentTop = baseTop + keyboardContent.translationY
+                val contentBottom = contentTop + m.dockHeightPx
+                val density = hostContext.resources.displayMetrics.density
+                KeyboardViewportFollowPolicy.computeAppKeyboardOcclusionPx(
+                    visible = isVisible,
+                    isMini = isMini,
+                    containerHeightPx = containerHeight,
+                    contentTopY = contentTop,
+                    contentBottomY = contentBottom,
+                    maxDockedGapPx = m.marginPx + 24f * density
+                )
+            }
+        }
+        if (occlusion != lastReportedDockOcclusionPx) {
+            lastReportedDockOcclusionPx = occlusion
+            listener.onKeyboardDockOcclusionChanged(occlusion)
+        }
+    }
+
+    private fun cancelMacCapsLongPress() {
+        macCapsLongPressRunnable?.let { handler.removeCallbacks(it) }
+        macCapsLongPressRunnable = null
+    }
+
+    private fun isLetterKey(keyCode: Int): Boolean =
+        keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z
+
+    private fun updateCapsLockUI() {
+        if (!mainBuilt) {
+            refreshModifierChips()
+            return
+        }
+        val state = if (osMode == KeyboardOsMode.MACOS && macCapsLockActive) MOD_LOCKED else MOD_NEUTRAL
+        (layoutMain.keys() + layoutNum.keys() + layoutNav.keys()).forEach { key ->
+            val spec = key.keySpec
+            if (spec != null && !spec.isComboKey && spec.code == KEY_CAPS_LOCK) {
+                key.setModifierState(state)
+            }
+        }
+        refreshModifierChips()
+    }
+
+    private fun sendMacInputSourceSwitch() {
+        val ctrlAlreadyHeld = (modifierStates[KEY_LCTRL] ?: MOD_NEUTRAL) != MOD_NEUTRAL ||
+            (modifierStates[KEY_RCTRL] ?: MOD_NEUTRAL) != MOD_NEUTRAL
+        if (!ctrlAlreadyHeld) {
+            listener.sendKeyEvent(true, resolveOutboundKeyCode(KEY_LCTRL))
+        }
+        listener.sendKeyEvent(true, resolveOutboundKeyCode(KEY_SPACE))
+        listener.sendKeyEvent(false, resolveOutboundKeyCode(KEY_SPACE))
+        if (!ctrlAlreadyHeld) {
+            listener.sendKeyEvent(false, resolveOutboundKeyCode(KEY_LCTRL))
+        }
+    }
+
+    private fun handleMacCapsRelease() {
+        cancelMacCapsLongPress()
+        if (macCapsLongPressTriggered) {
+            macCapsLongPressTriggered = false
+            return
+        }
+        if (macCapsLockActive) {
+            macCapsLockActive = false
+            triggerHaptic("toggle")
+            updateCapsLockUI()
+        } else {
+            triggerHaptic("normal")
+            sendMacInputSourceSwitch()
+        }
     }
 
     override fun onKeyPress(view: View, keyCode: Int) {
         val spec = (view as? KeyboardKeyView)?.keySpec
         val isCombo = spec?.isComboKey == true
+        if (!isCombo && osMode == KeyboardOsMode.MACOS && keyCode == KEY_CAPS_LOCK) {
+            cancelMacCapsLongPress()
+            macCapsLongPressTriggered = false
+            val runnable = Runnable {
+                macCapsLongPressTriggered = true
+                macCapsLockActive = !macCapsLockActive
+                triggerHaptic("heavy")
+                updateCapsLockUI()
+            }
+            macCapsLongPressRunnable = runnable
+            handler.postDelayed(runnable, MAC_CAPS_LONG_PRESS_MS)
+            return
+        }
         if (!isCombo && modifierStates.containsKey(keyCode)) {
             triggerHaptic("toggle")
             val currentState = modifierStates[keyCode] ?: MOD_NEUTRAL
@@ -686,12 +799,17 @@ class KeyboardUIController(
                     listener.sendKeyEvent(true, resolveOutboundKeyCode(code))
                 }
             } else {
-                val alreadyPressed = pressedSpecs.values.any { !it.isComboKey && it.code == resolvedSpec.code }
-                pressedSpecs[view] = resolvedSpec
-                if (resolvedSpec.shift) {
+                val effectiveSpec = if (osMode == KeyboardOsMode.MACOS && macCapsLockActive && isLetterKey(resolvedSpec.code)) {
+                    resolvedSpec.copy(shift = true)
+                } else {
+                    resolvedSpec
+                }
+                val alreadyPressed = pressedSpecs.values.any { !it.isComboKey && it.code == effectiveSpec.code }
+                pressedSpecs[view] = effectiveSpec
+                if (effectiveSpec.shift) {
                     syncShiftKeys()
                 }
-                if (!alreadyPressed) listener.sendKeyEvent(true, resolveOutboundKeyCode(resolvedSpec.code))
+                if (!alreadyPressed) listener.sendKeyEvent(true, resolveOutboundKeyCode(effectiveSpec.code))
             }
             if (view.isShown) {
                 showPopup(view)
@@ -725,6 +843,10 @@ class KeyboardUIController(
 
     override fun onKeyRelease(view: View, keyCode: Int) {
         val isCombo = (view as? KeyboardKeyView)?.keySpec?.isComboKey == true
+        if (!isCombo && osMode == KeyboardOsMode.MACOS && keyCode == KEY_CAPS_LOCK) {
+            handleMacCapsRelease()
+            return
+        }
         if (isCombo || !modifierStates.containsKey(keyCode)) {
             if (!releasePressedKey(view)) return
             resetSingleModifiers()
@@ -776,6 +898,10 @@ class KeyboardUIController(
 
     override fun onModifierHoldRelease(view: View, keyCode: Int) {
         val isCombo = (view as? KeyboardKeyView)?.keySpec?.isComboKey == true
+        if (!isCombo && osMode == KeyboardOsMode.MACOS && keyCode == KEY_CAPS_LOCK) {
+            handleMacCapsRelease()
+            return
+        }
         if (!isCombo && modifierStates.containsKey(keyCode)) {
             physicallyHeldModifiers.remove(keyCode)
             val currentState = modifierStates[keyCode] ?: MOD_NEUTRAL
@@ -880,6 +1006,28 @@ class KeyboardUIController(
             params.marginEnd = (4 * hostContext.resources.displayMetrics.density).toInt()
             modifierChips.addView(chip, params)
         }
+        if (osMode == KeyboardOsMode.MACOS && macCapsLockActive) {
+            any = true
+            val chip = TextView(hostContext).apply {
+                text = "⇪ Caps"
+                textSize = 10f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(hostContext, R.color.crown_keyboard_single_border))
+                setBackgroundResource(R.drawable.keyboard_chip_bg)
+                setPadding((8 * resources.displayMetrics.density).toInt(), 0, (8 * resources.displayMetrics.density).toInt(), 0)
+                setOnClickListener {
+                    macCapsLockActive = false
+                    updateCapsLockUI()
+                }
+            }
+            val params = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            params.marginEnd = (4 * hostContext.resources.displayMetrics.density).toInt()
+            modifierChips.addView(chip, params)
+        }
         modifierChips.visibility = if (any) View.VISIBLE else View.GONE
         if (any) {
             modifierChips.post { positionModifierChips() }
@@ -926,10 +1074,14 @@ class KeyboardUIController(
     }
 
     fun resetInputState() {
+        cancelMacCapsLongPress()
+        macCapsLongPressTriggered = false
         if (pressedSpecs.isEmpty() && physicallyHeldModifiers.isEmpty() &&
-            modifierStates.values.all { it == MOD_NEUTRAL } && !sentLeftShift && !sentRightShift
+            modifierStates.values.all { it == MOD_NEUTRAL } && !sentLeftShift && !sentRightShift &&
+            !macCapsLockActive
         ) return
 
+        macCapsLockActive = false
         val specsSnapshot = pressedSpecs.values.toList()
         pressedSpecs.clear()
         val releasedCodes = HashSet<Int>()
@@ -972,6 +1124,7 @@ class KeyboardUIController(
             updateLayout()
             pageVisibility()
             positionModifierChips()
+            notifyDockOcclusionChanged()
         }
     }
 
@@ -982,6 +1135,7 @@ class KeyboardUIController(
         parentContainer.visibility = View.GONE
         listener.onKeyboardVisibilityChanged(false)
         keyPopup?.visibility = View.GONE
+        notifyDockOcclusionChanged()
     }
 
     val isVisible: Boolean
@@ -1014,6 +1168,8 @@ class KeyboardUIController(
         private const val KEY_RALT = 58
         private const val KEY_LWIN = 117
         private const val KEY_RWIN = 118
-
+        private const val KEY_CAPS_LOCK = KeyEvent.KEYCODE_CAPS_LOCK
+        private const val KEY_SPACE = KeyEvent.KEYCODE_SPACE
+        private const val MAC_CAPS_LONG_PRESS_MS = 350L
     }
 }
