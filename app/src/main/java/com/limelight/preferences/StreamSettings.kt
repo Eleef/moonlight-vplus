@@ -2536,7 +2536,7 @@ class StreamSettings : ThemedAppCompatActivity() {
                 }
             } catch (e: Exception) {
                 Log.e("ConfigSync", "Failed to import configuration sync package", e)
-                Toast.makeText(context, R.string.toast_config_sync_import_failed, Toast.LENGTH_LONG).show()
+                showConfigSyncImportError(e)
             }
         }
 
@@ -2607,11 +2607,7 @@ class StreamSettings : ThemedAppCompatActivity() {
                         }
                         .onFailure {
                             Log.e("ConfigSync", "Failed to read external configuration sync snapshot", it)
-                            Toast.makeText(
-                                context,
-                                R.string.toast_config_sync_import_failed,
-                                Toast.LENGTH_LONG
-                            ).show()
+                            showConfigSyncImportError(it)
                         }
                 }
             }
@@ -2630,7 +2626,7 @@ class StreamSettings : ThemedAppCompatActivity() {
                 showSyncImportPreview(preview)
             } catch (e: Exception) {
                 Log.e("ConfigSync", "Failed to preview configuration sync package", e)
-                Toast.makeText(context, R.string.toast_config_sync_import_failed, Toast.LENGTH_LONG).show()
+                showConfigSyncImportError(e)
             }
         }
 
@@ -2757,8 +2753,15 @@ class StreamSettings : ThemedAppCompatActivity() {
                 }
             } catch (e: Exception) {
                 Log.e("ConfigSync", "Failed to apply configuration sync package", e)
-                Toast.makeText(context, R.string.toast_config_sync_import_failed, Toast.LENGTH_LONG).show()
+                showConfigSyncImportError(e)
             }
+        }
+
+        private fun showConfigSyncImportError(e: Throwable) {
+            val base = getString(R.string.toast_config_sync_import_failed)
+            val detail = e.message?.takeIf { it.isNotBlank() }
+            val text = if (detail != null) "$base ($detail)" else base
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         }
 
         private fun maybeShowPairingRestoreRestartPrompt(imported: Int, failed: Int) {

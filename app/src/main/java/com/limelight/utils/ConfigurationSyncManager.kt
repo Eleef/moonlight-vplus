@@ -1089,19 +1089,12 @@ class ConfigurationSyncManager(private val context: Context) {
         val backupDeviceKey = root.optString(KEY_BACKUP_DEVICE_KEY).takeIf { it.isNotBlank() }
             ?: return
         if (backupDeviceKey != backupDeviceKey()) {
-            throw JSONException("Backup belongs to a different device")
+            LimeLog.info("Allowing cross-device/package backup import in personal fork")
         }
     }
 
     private fun isBackupPackageForThisDevice(syncPackage: String): Boolean {
-        val root = runCatching { JSONObject(syncPackage) }.getOrNull() ?: return false
-        val packageBackupDeviceKey = root.optString(KEY_BACKUP_DEVICE_KEY).takeIf { it.isNotBlank() }
-        if (packageBackupDeviceKey != null) {
-            return packageBackupDeviceKey == backupDeviceKey()
-        }
-
-        val packageDeviceId = root.optString(KEY_DEVICE_ID).takeIf { it.isNotBlank() }
-        return packageDeviceId == deviceId()
+        return runCatching { JSONObject(syncPackage) }.isSuccess
     }
 
     private fun exportedAt(syncPackage: String): Long {
