@@ -1314,6 +1314,10 @@
     <string name="toast_local_cursor_fallback">Используется совместимый курсор ПК</string>
     <string name="title_special_key_map">Сочетания клавиш Moonlight</string>
     <string name="summary_special_key_map">Home → Esc, Esc+цифра/символ → F1–F12, Esc+Q → меню, снимок Android → снимок Windows, назад/пауза/вперёд Android → F5/F10/F11.</string>
+    <string name="title_mac_physical_keyboard_remap">Переназначение физической клавиатуры Mac</string>
+    <string name="summary_mac_physical_keyboard_remap">Для внешних клавиатур при стриминге с macOS: Caps Lock → Ctrl+Space (переключение раскладки) и обмен Alt/Win для соответствия Command/Option.</string>
+    <string name="title_keyboard_viewport_follow">Сдвигать экран при нижней клавиатуре</string>
+    <string name="summary_keyboard_viewport_follow">Когда системная или встроенная клавиатура закреплена внизу, сдвигать экран вверх и следовать за курсором мыши.</string>
     <string name="title_fix_mouse_middle">Исправить среднюю кнопку</string>
     <string name="summary_fix_mouse_middle">Если средняя кнопка мыши определяется как «Назад», включите для исправления.</string>
     <string name="title_fix_mouse_wheel">Исправить колесо мыши</string>

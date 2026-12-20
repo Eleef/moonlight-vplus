@@ -972,6 +972,10 @@
     <string name="summary_shizuku_authorized">已授權。</string>
     <string name="title_special_key_map">Moonlight 鍵盤快速鍵</string>
     <string name="summary_special_key_map">把 Home 對應為 Esc、Esc 加數字/符號對應為 F1–F12、Esc+Q 對應為串流選單，並對應 Android 截圖與媒體鍵。</string>
+    <string name="title_mac_physical_keyboard_remap">外接鍵盤 Mac 鍵位重對應</string>
+    <string name="summary_mac_physical_keyboard_remap">外接實體鍵盤串流 macOS 時：將 Caps Lock 對應為 ⌃+Space（切換輸入法），並互換 Alt 與 Win/Meta 鍵以貼合 Mac ⌘/⌥ 配置。</string>
+    <string name="title_keyboard_viewport_follow">鍵盤吸底時畫面上移並跟隨滑鼠</string>
+    <string name="summary_keyboard_viewport_follow">系統輸入法或內建鍵盤吸附在底部時，自動上移畫面並隨滑鼠游標移動，避免遮擋目前操作區域。</string>
     <string name="title_fix_mouse_middle">修正滑鼠中鍵</string>
     <string name="summary_fix_mouse_middle">部分裝置會把滑鼠中鍵辨識為返回鍵；遇到此問題時啟用。</string>
     <string name="title_fix_mouse_wheel">修正本機滑鼠滾輪</string>
