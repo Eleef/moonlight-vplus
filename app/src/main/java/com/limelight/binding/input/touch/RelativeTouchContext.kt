@@ -7,7 +7,6 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 
 import com.limelight.Game
-import com.limelight.binding.input.touchpad.ScreenDs5PressureClickDetector
 import com.limelight.nvstream.NvConnection
 import com.limelight.nvstream.input.MouseButtonPacket
 import com.limelight.preferences.PreferenceConfiguration
@@ -52,8 +51,9 @@ class RelativeTouchContext(
     private var inertialLastFrameTime = 0L
     private var inertialVelX = 0.0
     private var inertialVelY = 0.0
-    private val pressClickDetector = ScreenDs5PressureClickDetector()
+    private val pressClickDetector = MacPressClickDetector()
     private var firmPressActive = false
+    private var lastSignificantMoveTime: Long = 0
     private var pointerCount = 0
     private var maxPointerCountInGesture = 0
 
@@ -230,10 +230,24 @@ class RelativeTouchContext(
 
     override fun getActionIndex(): Int = actionIndex
 
+    private val isMacTrackpadMode: Boolean
+        get() = prefConfig.isMacPressClickActive || prefConfig.isMacInertialScrollActive
+
+    private val tapMovementThreshold: Int
+        get() = if (isMacTrackpadMode) MAC_TAP_MOVEMENT_THRESHOLD else TAP_MOVEMENT_THRESHOLD
+
+    private val tapDistanceThreshold: Double
+        get() = if (isMacTrackpadMode) MAC_TAP_DISTANCE_THRESHOLD.toDouble() else TAP_DISTANCE_THRESHOLD.toDouble()
+
+    private val tapTimeThreshold: Int
+        get() = if (isMacTrackpadMode) MAC_TAP_TIME_THRESHOLD else TAP_TIME_THRESHOLD
+
     private fun isWithinTapBounds(touchX: Int, touchY: Int): Boolean {
         val xDelta = Math.abs(touchX - originalTouchX)
         val yDelta = Math.abs(touchY - originalTouchY)
-        return xDelta <= TAP_MOVEMENT_THRESHOLD && yDelta <= TAP_MOVEMENT_THRESHOLD
+        return xDelta <= tapMovementThreshold &&
+            yDelta <= tapMovementThreshold &&
+            distanceMoved <= tapDistanceThreshold
     }
 
     private fun isTap(eventTime: Long): Boolean {
@@ -249,7 +263,7 @@ class RelativeTouchContext(
         }
 
         val timeDelta = eventTime - originalTouchTime
-        return isWithinTapBounds(lastTouchX, lastTouchY) && timeDelta <= TAP_TIME_THRESHOLD
+        return isWithinTapBounds(lastTouchX, lastTouchY) && timeDelta <= tapTimeThreshold
     }
 
     private fun getMouseButtonIndex(): Byte {
@@ -297,7 +311,8 @@ class RelativeTouchContext(
             confirmedScroll = false
             isDoubleClickDrag = false
             firmPressActive = false
-            pressClickDetector.end()
+            lastSignificantMoveTime = 0L
+            pressClickDetector.reset()
             distanceMoved = 0.0
 
             isPotentialDoubleClick = false // 重置双击待定状态
@@ -339,7 +354,7 @@ class RelativeTouchContext(
 
     /** Completes the current gesture and delivers any queued click or drag sequence. */
     override fun touchUpEvent(eventX: Int, eventY: Int, eventTime: Long) {
-        pressClickDetector.end()
+        pressClickDetector.reset()
         val wasFirmPress = firmPressActive
         firmPressActive = false
         if (confirmedScroll && prefConfig.isMacInertialScrollActive) {
@@ -458,6 +473,10 @@ class RelativeTouchContext(
         }
 
         if (eventX != lastTouchX || eventY != lastTouchY) {
+            val stepDist = Math.hypot((eventX - lastTouchX).toDouble(), (eventY - lastTouchY).toDouble())
+            if (stepDist >= FIRM_PRESS_MOVE_EPSILON_PX) {
+                lastSignificantMoveTime = eventTime
+            }
             checkForConfirmedMove(eventX, eventY)
             checkForConfirmedScroll()
 
@@ -519,7 +538,8 @@ class RelativeTouchContext(
     override fun cancelTouch() {
         stopInertialScroll()
         resetScrollGestureState()
-        pressClickDetector.end()
+        pressClickDetector.reset()
+        lastSignificantMoveTime = 0L
         firmPressActive = false
         cancelled = true
 
@@ -688,18 +708,27 @@ class RelativeTouchContext(
      * Updates trackpad-style firm-press ("click down") state for single-finger touch.
      * Uses adaptive pressure + fingertip contact-area hysteresis with haptic feedback.
      */
-    fun updateFirmPress(pressure: Float, size: Float, isDeepPress: Boolean, isInitialDown: Boolean) {
+    fun updateFirmPress(
+        pressure: Float,
+        size: Float,
+        isDeepPress: Boolean,
+        isInitialDown: Boolean,
+        eventTime: Long = SystemClock.uptimeMillis()
+    ) {
         if (actionIndex != 0 || cancelled || isMouseMoveOnlyEnabled || !prefConfig.isMacPressClickActive) {
             return
         }
         if (pointerCount != 1 || confirmedScroll) {
             return
         }
-        val transition = if (isInitialDown) {
-            pressClickDetector.begin(pressure, size, isDeepPress)
-        } else {
-            pressClickDetector.update(pressure, size, isDeepPress)
+        if (isInitialDown) {
+            pressClickDetector.onDown(eventTime, pressure, size)
+            return
         }
+        if (!firmPressActive && lastSignificantMoveTime > 0L && eventTime - lastSignificantMoveTime <= 24L) {
+            pressClickDetector.onPointerMoved(eventTime, pressure, size)
+        }
+        val transition = pressClickDetector.update(eventTime, pressure, size, isDeepPress)
         if (transition == true && !firmPressActive && !confirmedDrag && !isDoubleClickDrag) {
             cancelPendingSingleTap()
             cancelDragTimer()
@@ -931,8 +960,12 @@ class RelativeTouchContext(
         private const val TAP_MOVEMENT_THRESHOLD = 14
         private const val TAP_DISTANCE_THRESHOLD = 18
         private const val TAP_TIME_THRESHOLD = 250
+        private const val MAC_TAP_MOVEMENT_THRESHOLD = 8
+        private const val MAC_TAP_DISTANCE_THRESHOLD = 10
+        private const val MAC_TAP_TIME_THRESHOLD = 180
+        private const val FIRM_PRESS_MOVE_EPSILON_PX = 1.5
         private const val DRAG_TIME_THRESHOLD = 650
-        private const val MAC_DRAG_TIME_THRESHOLD = 420
+        private const val MAC_DRAG_TIME_THRESHOLD = 650
         private const val DRAG_START_THRESHOLD = 10
         //  定义双击后按住多久确认为拖拽
         private const val DOUBLE_TAP_HOLD_TO_DRAG_THRESHOLD = 200
