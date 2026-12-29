@@ -64,7 +64,6 @@ internal class MacPressClickDetector {
 
             // Never trigger a firm press while the finger is sliding or just finished sliding.
             if (lastMoveTimeMs > downTimeMs && eventTimeMs - lastMoveTimeMs < STATIONARY_GUARD_MS) {
-                adaptBaselineDuringMotion(pressure, contactSize)
                 candidateSinceMs = -1L
                 candidateSource = Source.NONE
                 return null
